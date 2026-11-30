@@ -2,6 +2,7 @@ import {
   Heart,
   House,
   Image,
+  MessagesSquare,
   MousePointer2,
   Music,
   PawPrint,
@@ -11,7 +12,15 @@ import {
 import type { Component } from 'svelte';
 
 export type PageId =
-  'home' | 'effects' | 'pet' | 'wallpapers' | 'cursors' | 'music' | 'support' | 'settings';
+  | 'home'
+  | 'effects'
+  | 'pet'
+  | 'wallpapers'
+  | 'cursors'
+  | 'music'
+  | 'discord'
+  | 'support'
+  | 'settings';
 
 export interface NavItem {
   id: PageId;
@@ -25,6 +34,7 @@ export const MAIN_NAV: NavItem[] = [
   { id: 'wallpapers', icon: Image },
   { id: 'cursors', icon: MousePointer2 },
   { id: 'music', icon: Music },
+  { id: 'discord', icon: MessagesSquare },
 ];
 
 export const FOOTER_NAV: NavItem[] = [

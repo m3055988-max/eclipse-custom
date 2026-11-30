@@ -33,6 +33,111 @@ export interface Settings {
   cursorTrail: TrailStyle;
   seasonalCursors: boolean;
   seasonCursorSets: Record<Season, string>;
+  discord: DiscordSettings;
+}
+
+export type ActivityKind = 'playing' | 'listening' | 'watching' | 'competing';
+export const ACTIVITY_KINDS: readonly ActivityKind[] = [
+  'playing',
+  'listening',
+  'watching',
+  'competing',
+];
+
+export type PresenceTimer =
+  { mode: 'none' } | { mode: 'elapsed' } | { mode: 'countdown'; minutes: number };
+
+export interface PresetButton {
+  label: string;
+  url: string;
+}
+
+/** Mirrors `ec_core::presence::Preset`. */
+export interface Preset {
+  id: string;
+  name: string;
+  kind: ActivityKind;
+  details: string;
+  state: string;
+  largeImage: string;
+  largeText: string;
+  smallImage: string;
+  smallText: string;
+  timer: PresenceTimer;
+  party: [number, number] | null;
+  buttons: PresetButton[];
+}
+
+export interface ScheduleRule {
+  presetId: string;
+  /** Bit 0 = Monday … bit 6 = Sunday. */
+  days: number;
+  /** Minutes after midnight. */
+  from: number;
+  to: number;
+}
+
+/** Mirrors `ec_core::settings::DiscordSettings`. */
+export interface DiscordSettings {
+  enabled: boolean;
+  customAppId: string;
+  selected: string;
+  presets: Preset[];
+  scheduleEnabled: boolean;
+  schedule: ScheduleRule[];
+  idleMinutes: number;
+  idlePreset: string | null;
+  hideInGames: boolean;
+  hotkeyEnabled: boolean;
+}
+
+/** Mirrors `discord::UiStatus`. */
+export type DiscordStatus =
+  | { state: 'off' }
+  | { state: 'noAppId' }
+  | { state: 'idle' }
+  | { state: 'waitingForDiscord' }
+  | { state: 'connected'; user: string | null }
+  | { state: 'error'; message: string };
+
+/** Mirrors `ec_core::presence::FieldError`. */
+export interface FieldError {
+  field: string;
+  problem: 'tooShort' | 'tooLong' | 'required' | 'badUrl' | 'tooMany' | 'partyInvalid';
+}
+
+/** Asset keys uploaded to the Eclipse Custom Discord application. */
+export const DISCORD_ASSETS = [
+  '{season_image}',
+  'eclipse_logo',
+  'season_winter',
+  'season_spring',
+  'season_summer',
+  'season_autumn',
+] as const;
+
+/** Snowflake id: 17–20 digits (same rule as Rust). */
+export function isValidAppId(id: string): boolean {
+  return /^\d{17,20}$/.test(id.trim());
+}
+
+/** "HH:MM" ⇄ minutes after midnight. */
+export function minutesToTime(m: number): string {
+  const h = Math.floor(m / 60) % 24;
+  return `${String(h).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+
+export function timeToMinutes(s: string): number {
+  const [h, m] = s.split(':').map(Number);
+  return ((h ?? 0) % 24) * 60 + ((m ?? 0) % 60);
+}
+
+/** A new unique preset id like "preset-3". */
+export function newPresetId(existing: string[]): string {
+  for (let i = existing.length + 1; ; i++) {
+    const id = `preset-${i}`;
+    if (!existing.includes(id)) return id;
+  }
 }
 
 export type TrailStyle = 'none' | 'season' | 'sparks' | 'rainbow' | 'stars';
@@ -179,6 +284,61 @@ export const DEFAULT_SETTINGS: Settings = {
   cursorTrail: 'none',
   seasonalCursors: false,
   seasonCursorSets: { winter: 'snow', spring: 'glass', summer: 'eclipse', autumn: 'eclipse' },
+  discord: {
+    enabled: false,
+    customAppId: '',
+    selected: 'default',
+    presets: [
+      {
+        id: 'default',
+        name: 'Eclipse',
+        kind: 'playing',
+        details: '{season} на рабочем столе',
+        state: 'Эффекты: {effects}',
+        largeImage: '{season_image}',
+        largeText: 'Eclipse Custom',
+        smallImage: '',
+        smallText: '',
+        timer: { mode: 'elapsed' },
+        party: null,
+        buttons: [],
+      },
+      {
+        id: 'work',
+        name: 'Работа',
+        kind: 'playing',
+        details: 'Работаю',
+        state: 'Не отвлекать',
+        largeImage: 'eclipse_logo',
+        largeText: 'Eclipse Custom',
+        smallImage: '',
+        smallText: '',
+        timer: { mode: 'elapsed' },
+        party: null,
+        buttons: [],
+      },
+      {
+        id: 'away',
+        name: 'Отошёл',
+        kind: 'playing',
+        details: 'Отошёл от компьютера',
+        state: 'Скоро вернусь',
+        largeImage: 'eclipse_logo',
+        largeText: 'Eclipse Custom',
+        smallImage: '',
+        smallText: '',
+        timer: { mode: 'none' },
+        party: null,
+        buttons: [],
+      },
+    ],
+    scheduleEnabled: false,
+    schedule: [],
+    idleMinutes: 10,
+    idlePreset: 'away',
+    hideInGames: true,
+    hotkeyEnabled: true,
+  },
 };
 
 /** Built-in sets for the browser preview (the app reads real manifests). */
