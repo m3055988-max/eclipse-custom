@@ -1,5 +1,6 @@
 use crate::governor::{self, Governor, GovernorStatus};
 use crate::hotkey;
+use crate::overlay;
 use crate::state::AppState;
 use crate::tray;
 use ec_core::settings::{Settings, SCHEMA_VERSION};
@@ -45,6 +46,9 @@ pub fn update_settings(
         hotkey::apply(&app, settings.pause_hotkey_enabled);
     }
     governor::recompute(&app, false);
+    // Effect parameters (season, wind, …) don't change the governor status,
+    // so the overlay is synced explicitly.
+    overlay::sync(&app);
     Ok(settings)
 }
 

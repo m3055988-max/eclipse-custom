@@ -6,6 +6,7 @@
 //! are used. Saving is atomic: write to a temp file, flush, then rename.
 
 use crate::governor::{is_valid_process_name, normalize_process_name, LoadLevel, PauseRules};
+use crate::seasons::SeasonChoice;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::fs;
@@ -66,7 +67,27 @@ pub struct Settings {
     /// saves ~77 MB while the window is open (see docs/PERF.md). Overlays are
     /// rendered natively and are not affected.
     pub ui_hardware_acceleration: bool,
+
+    // Seasonal effects (slice 3).
+    pub effects_enabled: bool,
+    pub season_choice: SeasonChoice,
+    /// Percent of the natural amount, 10–200.
+    pub effect_density: u32,
+    /// Percent of the natural speed, 25–200.
+    pub effect_speed: u32,
+    /// −100 (left) … 100 (right).
+    pub effect_wind: i32,
+    /// Percent of the natural size, 50–200.
+    pub effect_size: u32,
+    pub snow_accumulation: bool,
+    /// Render effects on the CPU (WARP) instead of the GPU.
+    pub effects_software_rendering: bool,
 }
+
+pub const EFFECT_DENSITY_RANGE: (u32, u32) = (10, 200);
+pub const EFFECT_SPEED_RANGE: (u32, u32) = (25, 200);
+pub const EFFECT_WIND_RANGE: (i32, i32) = (-100, 100);
+pub const EFFECT_SIZE_RANGE: (u32, u32) = (50, 200);
 
 impl Default for Settings {
     fn default() -> Self {
@@ -85,6 +106,14 @@ impl Default for Settings {
             always_pause_apps: Vec::new(),
             pause_hotkey_enabled: true,
             ui_hardware_acceleration: false,
+            effects_enabled: true,
+            season_choice: SeasonChoice::Auto,
+            effect_density: 100,
+            effect_speed: 100,
+            effect_wind: 0,
+            effect_size: 100,
+            snow_accumulation: true,
+            effects_software_rendering: false,
         }
     }
 }
@@ -101,8 +130,21 @@ impl Settings {
         }
     }
 
-    /// Cleans user-entered lists: normalized names, valid entries only, no duplicates.
+    /// Cleans user input: clamps effect sliders, normalizes app lists
+    /// (valid entries only, no duplicates).
     pub fn sanitize(&mut self) {
+        self.effect_density = self
+            .effect_density
+            .clamp(EFFECT_DENSITY_RANGE.0, EFFECT_DENSITY_RANGE.1);
+        self.effect_speed = self
+            .effect_speed
+            .clamp(EFFECT_SPEED_RANGE.0, EFFECT_SPEED_RANGE.1);
+        self.effect_wind = self
+            .effect_wind
+            .clamp(EFFECT_WIND_RANGE.0, EFFECT_WIND_RANGE.1);
+        self.effect_size = self
+            .effect_size
+            .clamp(EFFECT_SIZE_RANGE.0, EFFECT_SIZE_RANGE.1);
         for list in [&mut self.never_pause_apps, &mut self.always_pause_apps] {
             let mut clean: Vec<String> = Vec::new();
             for name in list.iter() {
@@ -164,7 +206,10 @@ impl SettingsStore {
             Err(e) => return Err(e.into()),
         };
 
-        match serde_json::from_str::<Value>(&text) {
+        // Editors and PowerShell 5 (`Set-Content -Encoding utf8`) prepend a
+        // UTF-8 BOM, which serde_json rejects; it must not reset the settings.
+        let json = text.strip_prefix('\u{feff}').unwrap_or(&text);
+        match serde_json::from_str::<Value>(json) {
             Ok(Value::Object(mut obj)) => {
                 migrate(&mut obj);
                 let (settings, reset_fields) = merge_with_defaults(obj);
@@ -318,6 +363,15 @@ mod tests {
     }
 
     #[test]
+    fn utf8_bom_is_accepted() {
+        let (_dir, store) = store();
+        fs::write(store.path(), "\u{feff}{\"language\":\"en\"}").unwrap();
+        let out = store.load().unwrap();
+        assert!(out.corrupt_backup.is_none());
+        assert_eq!(out.settings.language, Language::En);
+    }
+
+    #[test]
     fn non_object_json_is_treated_as_corrupt() {
         let (_dir, store) = store();
         fs::write(store.path(), "[1, 2, 3]").unwrap();
@@ -362,6 +416,39 @@ mod tests {
         assert!(s.pause_on_fullscreen && s.pause_on_battery_saver && s.pause_hotkey_enabled);
         assert!(!s.effects_paused);
         assert!(!s.ui_hardware_acceleration);
+    }
+
+    #[test]
+    fn effect_defaults_and_clamping() {
+        let d = Settings::default();
+        assert!(d.effects_enabled && d.snow_accumulation && !d.effects_software_rendering);
+        assert_eq!(d.season_choice, SeasonChoice::Auto);
+        assert_eq!(
+            (
+                d.effect_density,
+                d.effect_speed,
+                d.effect_wind,
+                d.effect_size
+            ),
+            (100, 100, 0, 100)
+        );
+        let mut s = Settings {
+            effect_density: 0,
+            effect_speed: 1000,
+            effect_wind: -500,
+            effect_size: 5,
+            ..Settings::default()
+        };
+        s.sanitize();
+        assert_eq!(
+            (
+                s.effect_density,
+                s.effect_speed,
+                s.effect_wind,
+                s.effect_size
+            ),
+            (10, 200, -100, 50)
+        );
     }
 
     #[test]

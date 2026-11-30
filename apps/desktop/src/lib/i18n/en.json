@@ -20,17 +20,12 @@
     "quickTitle": "Quick settings",
     "nextTitle": "Coming soon",
     "next": {
-      "seasons": "Four seasons: snow, petals, fireflies, and falling leaves",
       "cursors": "Cursor library, cursor trails, and seasonal switching"
     }
   },
   "modules": {
     "soon": "In development",
     "plannedIn": "Planned for version {version}",
-    "effects": {
-      "title": "Effects",
-      "description": "Snowfall, spring petals, summer fireflies, and autumn leaves over your desktop. Clicks pass through, and everything pauses in games."
-    },
     "pet": {
       "title": "Pet",
       "description": "A small animated companion that walks around your desktop, naps, and reacts to the cursor."
@@ -75,6 +70,39 @@
     "license": "License",
     "privacy": "The app collects no telemetry and never goes online without your permission."
   },
+  "effects": {
+    "title": "Effects",
+    "subtitle": "Snowfall, petals, fireflies, and falling leaves over your desktop. Clicks pass through, and effects pause by themselves in games.",
+    "seasonalTitle": "Seasonal effects",
+    "enabled": "Show seasonal effects",
+    "season": "Season",
+    "autoNow": "By the calendar it's {season}",
+    "seasons": {
+      "auto": "Auto",
+      "winter": "Winter",
+      "spring": "Spring",
+      "summer": "Summer",
+      "autumn": "Autumn"
+    },
+    "descriptions": {
+      "winter": "Soft snowfall with a small snowdrift above the taskbar",
+      "spring": "Drifting cherry blossom petals",
+      "summer": "Fireflies glowing in the lower part of the screen",
+      "autumn": "Swirling maple leaves"
+    },
+    "tuneTitle": "Tuning",
+    "density": "Amount",
+    "speed": "Speed",
+    "wind": "Wind",
+    "windNone": "No wind",
+    "windLeft": "Left, {value}%",
+    "windRight": "Right, {value}%",
+    "size": "Size",
+    "accumulation": "Snowdrifts",
+    "accumulationHint": "In winter, snow builds up above the taskbar and slowly melts.",
+    "reset": "Reset tuning",
+    "loadNote": "The overall frame and particle limit comes from Load in Settings: currently {fps} fps and {density}% of particles."
+  },
   "governor": {
     "title": "Effects",
     "running": "Running",
@@ -110,6 +138,10 @@
     "hotkey": "Ctrl+Alt+E hotkey",
     "hotkeyHint": "Pauses and resumes effects from any app.",
     "hotkeyBusy": "Another app already uses this shortcut. Use the tray menu or the Home button instead.",
+    "renderer": "Render effects with",
+    "rendererGpu": "Graphics card",
+    "rendererCpu": "Processor",
+    "rendererHint": "The graphics card barely touches the CPU, but its driver reserves about 150 MB while effects are on screen. The processor uses about 12 MB but several times more CPU.",
     "uiAcceleration": "Hardware-accelerated interface",
     "uiAccelerationHint": "The settings window is drawn by the GPU: smoother animations, about 75 MB more memory. Effects aren't affected. Applies after the app restarts.",
     "neverPause": "Never pause for",

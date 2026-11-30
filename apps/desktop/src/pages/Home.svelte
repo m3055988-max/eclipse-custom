@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { MousePointer2, Snowflake } from '@lucide/svelte';
+  import { MousePointer2 } from '@lucide/svelte';
   import Card from '../lib/components/Card.svelte';
   import GovernorCard from '../lib/components/GovernorCard.svelte';
   import Logo from '../lib/components/Logo.svelte';
@@ -8,10 +8,7 @@
   import { t } from '../lib/i18n/i18n.svelte';
   import { settings } from '../lib/settings/settings.svelte';
 
-  const upcoming = [
-    { key: 'seasons', icon: Snowflake },
-    { key: 'cursors', icon: MousePointer2 },
-  ];
+  const upcoming = [{ key: 'cursors', icon: MousePointer2 }];
 </script>
 
 <div class="page">

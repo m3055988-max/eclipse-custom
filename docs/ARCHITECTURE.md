@@ -13,7 +13,7 @@ eclipse-custom.exe
 │                                                      ├─ System watcher (поток Win32)               [срез 2 ✔] ec-win
 │                                                      ├─ Hotkey Ctrl+Alt+E                           [срез 2 ✔]
 │                                                      ├─ State Journal (бэкап и откат твиков)        [срез 4–5]
-│                                                      ├─ Overlay engine (DComp + D2D, по монитору)   [срез 3]
+│                                                      ├─ Overlay engine (DComp + D2D, по монитору)   [срез 3 ✔] ec-overlay + ec-core::particles
 │                                                      └─ Cursor service                              [срез 4]
 └─ Tray icon
 ```
@@ -83,3 +83,22 @@ settings (правила) ──────────────────
 
 - CSP запрещает внешние скрипты, шрифты и запросы; Inter встроен в сборку.
 - Capabilities окна: только `core:default`, `show`, `set-focus`.
+
+## Сезонные эффекты (срез 3)
+
+```
+settings (сезон, плотность, ветер…) ─┐
+GovernorStatus (работают/пауза)  ─────┴─▶ overlay::sync ─▶ OverlayConfig ─mpsc─▶ поток ec-overlay
+```
+
+- **Симуляция** (`ec-core::particles`, без Windows и GPU): `Field` на монитор, частицы с глубиной (размер, скорость, прозрачность), покачивание, ветер, перенос по горизонтали, ограничение шага `dt ≤ 0,1 с`. Число частиц = база на мегапиксель × плотность «Нагрузки» × пользовательская плотность, не больше 2500 на монитор. Сугроб — столбцы по 6 px над `rcWork.bottom`, сглаживание и таяние, потолок 22 px.
+- **Сезон**: `SeasonChoice::Auto` берёт месяц из `GetLocalTime` (проверка раз в 2 с), иначе — выбранный сезон.
+- **Рендер** (`ec-overlay`, отдельный поток):
+  - окно `WS_POPUP` на каждый монитор, `WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE` — клики проходят насквозь, окно не получает фокус и не видно в Alt+Tab;
+  - D3D11 (GPU или WARP) → D2D `ID2D1DeviceContext3` → композиционный свопчейн (premultiplied alpha, flip sequential) → DirectComposition visual;
+  - атлас из 8 спрайтов 64×64 рисуется процедурно при создании устройства; кадр — один `DrawSpriteBatch`;
+  - темп кадров — `std::thread::sleep` (таймер высокого разрешения), `Present(0)`;
+  - раз в 2 с: пересчёт мониторов (пересоздание при изменении), месяц, повторное `HWND_TOPMOST`;
+  - ошибка рендера (потеря устройства) → все ресурсы пересоздаются;
+  - **пауза или выключение** → окна и GPU-ресурсы уничтожаются, поток блокируется на канале; симуляция сохраняется.
+- Ручная проверка без приложения: `cargo run -p ec-overlay --example demo --release -- winter 10` (`EC_OVERLAY_SOFTWARE=1` — WARP).

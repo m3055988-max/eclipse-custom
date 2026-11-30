@@ -141,7 +141,7 @@ impl SnowPile {
             let melt = if fast_melt {
                 6.0
             } else {
-                0.02 + 0.01 * smoothed
+                0.03 + 0.012 * smoothed
             };
             self.heights[i] = (smoothed - melt * dt).clamp(0.0, PILE_MAX);
         }
@@ -420,10 +420,10 @@ impl Field {
         }
 
         for (x, size) in landed {
-            // Stylized volume: about 0.04 flakes land per column per second on
-            // a Full HD screen, so each adds ~3 px; with the melt rate above
-            // the pile settles near 11 px at 100 % density.
-            self.pile.add(x, 0.7 * size);
+            // Stylized volume: about 0.04 flakes land per column per second,
+            // so each adds ~5 px. With the melt rate above the pile is visible
+            // (~6 px) after ~40 s and settles near 11–16 px, below PILE_MAX.
+            self.pile.add(x, 1.2 * size);
         }
         for i in respawn {
             let p = self.spawn(false);
@@ -555,8 +555,15 @@ mod tests {
         let mut field = Field::new(FULL_HD, params(Season::Winter), 2);
         run(&mut field, 60.0);
         let max = field.pile().max_height();
-        assert!(max > 1.0, "pile should grow, got {max}");
+        assert!(
+            max > 4.0,
+            "pile should be visible after a minute, got {max}"
+        );
         assert!(max <= PILE_MAX);
+        // Long run: settles below the cap instead of growing forever.
+        run(&mut field, 600.0);
+        let mean = field.pile().heights().iter().sum::<f32>() / field.pile().heights().len() as f32;
+        assert!(mean > 6.0 && mean < PILE_MAX, "mean pile {mean}");
     }
 
     #[test]

@@ -106,6 +106,21 @@
       />
     </SettingRow>
     <SettingRow
+      id="set-renderer"
+      title={t('performance.renderer')}
+      hint={t('performance.rendererHint')}
+    >
+      <Segmented
+        labelledby="set-renderer"
+        value={settings.value.effectsSoftwareRendering ? 'cpu' : 'gpu'}
+        options={[
+          { value: 'gpu', label: t('performance.rendererGpu') },
+          { value: 'cpu', label: t('performance.rendererCpu') },
+        ]}
+        onchange={(v) => settings.update({ effectsSoftwareRendering: v === 'cpu' })}
+      />
+    </SettingRow>
+    <SettingRow
       id="set-ui-accel"
       title={t('performance.uiAcceleration')}
       hint={t('performance.uiAccelerationHint')}

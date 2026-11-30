@@ -20,6 +20,44 @@ export interface Settings {
   alwaysPauseApps: string[];
   pauseHotkeyEnabled: boolean;
   uiHardwareAcceleration: boolean;
+  effectsEnabled: boolean;
+  seasonChoice: SeasonChoice;
+  effectDensity: number;
+  effectSpeed: number;
+  effectWind: number;
+  effectSize: number;
+  snowAccumulation: boolean;
+  effectsSoftwareRendering: boolean;
+}
+
+export type Season = 'winter' | 'spring' | 'summer' | 'autumn';
+export type SeasonChoice = 'auto' | Season;
+export const SEASON_CHOICES: readonly SeasonChoice[] = [
+  'auto',
+  'winter',
+  'spring',
+  'summer',
+  'autumn',
+];
+
+/** Same ranges as `EFFECT_*_RANGE` in `ec_core::settings`. */
+export const EFFECT_RANGES = {
+  effectDensity: { min: 10, max: 200, step: 10 },
+  effectSpeed: { min: 25, max: 200, step: 5 },
+  effectWind: { min: -100, max: 100, step: 10 },
+  effectSize: { min: 50, max: 200, step: 10 },
+} as const;
+
+/** Meteorological season for a month 1–12 (same as `Season::for_month`). */
+export function seasonForMonth(month: number): Season {
+  if (month === 12 || month <= 2) return 'winter';
+  if (month <= 5) return 'spring';
+  if (month <= 8) return 'summer';
+  return 'autumn';
+}
+
+export function resolveSeason(choice: SeasonChoice, month: number): Season {
+  return choice === 'auto' ? seasonForMonth(month) : choice;
 }
 
 export interface AppInfo {
@@ -59,7 +97,24 @@ export const DEFAULT_SETTINGS: Settings = {
   alwaysPauseApps: [],
   pauseHotkeyEnabled: true,
   uiHardwareAcceleration: false,
+  effectsEnabled: true,
+  seasonChoice: 'auto',
+  effectDensity: 100,
+  effectSpeed: 100,
+  effectWind: 0,
+  effectSize: 100,
+  snowAccumulation: true,
+  effectsSoftwareRendering: false,
 };
+
+/** Effect tuning fields restored by "Reset" on the Effects page. */
+export const EFFECT_DEFAULTS = {
+  effectDensity: 100,
+  effectSpeed: 100,
+  effectWind: 0,
+  effectSize: 100,
+  snowAccumulation: true,
+} as const;
 
 /** Same table as `LoadLevel::fps` / `density_percent` in Rust (for the browser preview). */
 export const LOAD_LEVEL_INFO: Record<LoadLevel, { fps: number; density: number }> = {

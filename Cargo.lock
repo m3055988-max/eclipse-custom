@@ -863,6 +863,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ec-overlay"
+version = "0.1.0"
+dependencies = [
+ "ec-core",
+ "windows",
+ "windows-numerics",
+]
+
+[[package]]
 name = "ec-win"
 version = "0.1.0"
 dependencies = [
@@ -875,6 +884,7 @@ name = "eclipse-custom"
 version = "0.1.0"
 dependencies = [
  "ec-core",
+ "ec-overlay",
  "ec-win",
  "serde",
  "serde_json",

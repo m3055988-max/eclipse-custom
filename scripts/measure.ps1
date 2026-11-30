@@ -57,7 +57,8 @@ for ($s = 0; $s -lt $Seconds; $s++) {
   $cur = Get-Sample $ids
   $elapsed = ($cur.Time - $prev.Time).TotalSeconds
   $cpuPct = (($cur.Cpu - $prev.Cpu).TotalSeconds / $elapsed / $cores) * 100
-  $cpuSamples += [Math]::Max(0, $cpuPct)
+  # 0.0, not 0: with an int literal PowerShell picks Max(int, int) and truncates.
+  $cpuSamples += [Math]::Max(0.0, $cpuPct)
   $memSamples += $cur.Mem / 1MB
   $prev = $cur
 }

@@ -5,6 +5,7 @@ mod commands;
 mod governor;
 mod hotkey;
 mod i18n;
+mod overlay;
 mod state;
 mod tray;
 mod window;
@@ -55,6 +56,7 @@ fn main() {
             window::init_ui_acceleration(settings.ui_hardware_acceleration);
             app.manage(AppState::new(store, settings));
             app.manage(governor::Governor::new());
+            app.manage(overlay::OverlayService::spawn());
 
             tray::create(app.handle(), lang, paused)?;
             hotkey::apply(app.handle(), hotkey_enabled);

@@ -93,6 +93,7 @@ pub fn recompute<R: Runtime>(app: &AppHandle<R>, resume_now: bool) {
     #[cfg(debug_assertions)]
     eprintln!("[governor] {:?}", status.run);
     let _ = app.emit(STATUS_EVENT, &status);
+    crate::overlay::sync(app);
 }
 
 /// Toggles or sets the user's manual pause, persists it and updates tray + UI.

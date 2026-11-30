@@ -17,6 +17,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 ec-core = { path = "../../../crates/ec-core" }
 ec-win = { path = "../../../crates/ec-win" }
+ec-overlay = { path = "../../../crates/ec-overlay" }
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2", features = ["tray-icon"] }

@@ -34,7 +34,6 @@ export const FOOTER_NAV: NavItem[] = [
 
 /** Release that ships each module not built yet (see docs/ROADMAP.md). */
 export const PLANNED_IN: Partial<Record<PageId, string>> = {
-  effects: '0.1',
   cursors: '0.1',
   wallpapers: '1.0',
   pet: '1.x',

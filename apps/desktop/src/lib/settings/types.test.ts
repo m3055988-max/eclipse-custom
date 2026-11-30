@@ -5,6 +5,9 @@ import {
   LOAD_LEVEL_INFO,
   normalizeAppName,
   pauseReasonText,
+  resolveSeason,
+  SEASON_CHOICES,
+  seasonForMonth,
   shouldReduceMotion,
   type PauseReason,
 } from './types';
@@ -59,6 +62,37 @@ describe('normalizeAppName', () => {
     expect(normalizeAppName('.exe')).toBeNull();
     expect(normalizeAppName('ga*me.exe')).toBeNull();
     expect(normalizeAppName('')).toBeNull();
+  });
+});
+
+describe('seasons', () => {
+  it('match the Rust calendar mapping', () => {
+    const months = Array.from({ length: 12 }, (_, i) => seasonForMonth(i + 1));
+    expect(months).toEqual([
+      'winter',
+      'winter',
+      'spring',
+      'spring',
+      'spring',
+      'summer',
+      'summer',
+      'summer',
+      'autumn',
+      'autumn',
+      'autumn',
+      'winter',
+    ]);
+  });
+
+  it('auto follows the calendar, manual is pinned', () => {
+    expect(resolveSeason('auto', 11)).toBe('autumn');
+    expect(resolveSeason('summer', 1)).toBe('summer');
+  });
+
+  it('every season choice has a translation', () => {
+    for (const choice of SEASON_CHOICES) {
+      expect(lookup(dictionaries.ru, `effects.seasons.${choice}`), choice).toBeTypeOf('string');
+    }
   });
 });
 
