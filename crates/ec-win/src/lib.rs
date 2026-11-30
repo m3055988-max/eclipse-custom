@@ -19,6 +19,32 @@ pub fn local_month() -> u32 {
     u32::from(unsafe { windows::Win32::System::SystemInformation::GetLocalTime() }.wMonth)
 }
 
+/// Local weekday (0 = Monday … 6 = Sunday) and minutes after midnight.
+pub fn local_weekday_minute() -> (u8, u16) {
+    // SAFETY: returns a plain struct.
+    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    // SYSTEMTIME counts 0 = Sunday.
+    let weekday = ((t.wDayOfWeek + 6) % 7) as u8;
+    (weekday, t.wHour * 60 + t.wMinute)
+}
+
+/// Seconds since the last keyboard or mouse input in this session.
+pub fn idle_seconds() -> u64 {
+    use windows::Win32::System::SystemInformation::GetTickCount;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
+    let mut info = LASTINPUTINFO {
+        cbSize: size_of::<LASTINPUTINFO>() as u32,
+        dwTime: 0,
+    };
+    // SAFETY: fills a sized struct; tick counts wrap, so subtract with wrapping.
+    unsafe {
+        if !GetLastInputInfo(&mut info).as_bool() {
+            return 0;
+        }
+        u64::from(GetTickCount().wrapping_sub(info.dwTime)) / 1000
+    }
+}
+
 /// Windows build number (CurrentBuild), 0 if unreadable.
 pub fn os_build() -> u32 {
     use ec_core::journal::RegValue;
