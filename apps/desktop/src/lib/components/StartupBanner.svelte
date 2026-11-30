@@ -14,6 +14,33 @@
   }
 </script>
 
+{#each startup.quarantined as module (module)}
+  <section class="banner warn" role="alert">
+    <ShieldAlert size={22} strokeWidth={1.75} aria-hidden="true" />
+    <div class="text">
+      <h2>{t('startup.quarantineTitle')}: {t(`startup.modules.${module}`)}</h2>
+      <p>{t('startup.quarantineBody')}</p>
+      <div class="buttons">
+        <button
+          type="button"
+          class="primary"
+          disabled={busy}
+          onclick={() => run(() => settings.releaseModule(module))}
+        >
+          {t('startup.enableAgain')}
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onclick={() => run(() => settings.exportDiagnostics())}
+        >
+          {t('startup.exportDiagnostics')}
+        </button>
+      </div>
+    </div>
+  </section>
+{/each}
+
 {#if startup.safeMode}
   <section class="banner warn" role="alert">
     <ShieldAlert size={22} strokeWidth={1.75} aria-hidden="true" />
@@ -42,7 +69,7 @@
       </div>
     </div>
   </section>
-{:else if startup.crashedLastTime && !dismissed}
+{:else if startup.crashedLastTime && !dismissed && startup.quarantined.length === 0}
   <section class="banner" role="status">
     <TriangleAlert size={20} strokeWidth={1.75} aria-hidden="true" />
     <div class="text">

@@ -19,6 +19,19 @@ pub fn local_month() -> u32 {
     u32::from(unsafe { windows::Win32::System::SystemInformation::GetLocalTime() }.wMonth)
 }
 
+/// Windows build number (CurrentBuild), 0 if unreadable.
+pub fn os_build() -> u32 {
+    use ec_core::journal::RegValue;
+    use windows::Win32::System::Registry::HKEY_LOCAL_MACHINE;
+    let key = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+    match cursors::read_value_in(HKEY_LOCAL_MACHINE, key, "CurrentBuild") {
+        Ok(Some(RegValue::String { data } | RegValue::ExpandString { data })) => {
+            data.trim().parse().unwrap_or(0)
+        }
+        _ => 0,
+    }
+}
+
 /// Windows version for diagnostics, e.g. "Windows 11 Pro 24H2 (build 26100.2605)".
 pub fn windows_version() -> String {
     use ec_core::journal::RegValue;
@@ -46,6 +59,11 @@ pub fn windows_version() -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn os_build_is_windows_11() {
+        assert!(super::os_build() >= 22000, "{}", super::os_build());
+    }
+
     #[test]
     fn windows_version_names_a_build() {
         let v = super::windows_version();

@@ -66,7 +66,8 @@
     "version": "Version",
     "dataDir": "Data folder",
     "license": "License",
-    "privacy": "The app collects no telemetry and never goes online without your permission."
+    "privacy": "The app collects no telemetry and never goes online without your permission.",
+    "windows": "Windows"
   },
   "effects": {
     "title": "Effects",
@@ -220,7 +221,16 @@
     "enableEffects": "Turn effects on",
     "restoreCursors": "Restore Windows cursors",
     "exportDiagnostics": "Export diagnostics",
-    "dismiss": "Got it"
+    "dismiss": "Got it",
+    "quarantineTitle": "Module turned off after crashes",
+    "quarantineBody": "The app crashed twice in a row while this module was running, so it's off and won't start on its own. Everything else works as usual.",
+    "enableAgain": "Turn back on",
+    "modules": {
+      "overlay": "Seasonal effects and cursor trail",
+      "dock": "Dock",
+      "glass": "Glass",
+      "discord": "Discord"
+    }
   },
   "status": {
     "load": "App load",

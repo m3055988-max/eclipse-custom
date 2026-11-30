@@ -46,7 +46,7 @@ impl OverlayConfig {
     }
 
     /// Anything at all is shown (otherwise windows and GPU are released).
-    fn visible(&self) -> bool {
+    pub fn visible(&self) -> bool {
         self.running && (self.seasonal_visible() || self.trail != TrailStyle::None)
     }
 }

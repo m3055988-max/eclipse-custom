@@ -1,7 +1,9 @@
 //! Feeds the seasonal overlay from the settings and the governor.
 
 use crate::governor::Governor;
+use crate::session::Session;
 use crate::state::AppState;
+use ec_core::session::Module;
 use ec_core::settings::Settings;
 use ec_overlay::{Overlay, OverlayConfig};
 use tauri::{AppHandle, Manager, Runtime};
@@ -38,13 +40,17 @@ pub fn config(settings: &Settings, running: bool) -> OverlayConfig {
 /// Sends the current configuration to the overlay thread.
 pub fn sync<R: Runtime>(app: &AppHandle<R>) {
     let settings = app.state::<AppState>().snapshot();
-    let running = app
-        .state::<Governor>()
-        .status()
-        .is_some_and(|s| s.run.is_running());
-    app.state::<OverlayService>()
-        .0
-        .update(config(&settings, running));
+    let session = app.state::<Session>();
+    // A quarantined overlay stays off until the user turns it back on.
+    let running = !session.is_quarantined(Module::Overlay)
+        && app
+            .state::<Governor>()
+            .status()
+            .is_some_and(|s| s.run.is_running());
+    let cfg = config(&settings, running);
+    // Recorded before the overlay starts, so a crash can be pinned on it.
+    session.set_module_active(Module::Overlay, cfg.visible());
+    app.state::<OverlayService>().0.update(cfg);
 }
 
 #[cfg(test)]

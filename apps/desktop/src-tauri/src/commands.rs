@@ -7,7 +7,8 @@ use crate::overlay;
 use crate::session::Session;
 use crate::state::AppState;
 use crate::tray;
-use ec_core::session::StartupVerdict;
+use ec_core::platform::{support, Feature, Support};
+use ec_core::session::{Module, StartupVerdict};
 use ec_core::settings::{Settings, SCHEMA_VERSION};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
@@ -32,7 +33,10 @@ pub fn update_settings(
     settings.sanitize();
     let (language_changed, hotkey_changed, seasonal_changed) = {
         let mut current = state.settings();
-        settings.schema_version = SCHEMA_VERSION;
+        // Never downgrade a file written by a newer version; keep its
+        // unknown fields (the UI doesn't know them either).
+        settings.schema_version = current.schema_version.max(SCHEMA_VERSION);
+        settings.extra = current.extra.clone();
         settings.autostart = current.autostart;
         settings.effects_paused = current.effects_paused;
         settings.tray_hint_shown = current.tray_hint_shown;
@@ -78,6 +82,47 @@ pub fn leave_safe_mode(app: AppHandle) -> Option<GovernorStatus> {
     app.state::<Session>().leave_safe_mode();
     governor::recompute(&app, true);
     app.state::<Governor>().status()
+}
+
+/// Turns a quarantined module back on; returns the updated verdict.
+#[tauri::command]
+pub fn release_module(app: AppHandle, module: Module) -> StartupVerdict {
+    app.state::<Session>().release(module);
+    governor::recompute(&app, true);
+    overlay::sync(&app);
+    app.state::<Session>().verdict()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlatformInfo {
+    build: u32,
+    version: String,
+    features: Vec<FeatureSupport>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeatureSupport {
+    feature: Feature,
+    support: Support,
+}
+
+/// Windows build and which features it supports (version gating).
+#[tauri::command]
+pub async fn get_platform_info() -> PlatformInfo {
+    let build = ec_win::os_build();
+    PlatformInfo {
+        build,
+        version: ec_win::windows_version(),
+        features: Feature::ALL
+            .into_iter()
+            .map(|feature| FeatureSupport {
+                feature,
+                support: support(feature, build),
+            })
+            .collect(),
+    }
 }
 
 #[tauri::command]

@@ -121,3 +121,9 @@ GovernorStatus (работают/пауза)  ─────┴─▶ overlay::
 - **«Сбросить всё»**: `maintenance::reset_all`, порядок — ADR-0044.
 - **Значок нагрузки**: `ec-win::usage` суммирует CPU-время и private bytes дерева процессов приложения (Toolhelp + `GetProcessTimes`/`GetProcessMemoryInfo`); опрос раз в 2 с только пока открыта «Главная».
 - **Команды**: `get_startup_info`, `leave_safe_mode`, `reset_all`, `export_diagnostics`, `get_resource_usage`.
+
+## Фундамент для новых модулей (E1)
+
+- **Миграции настроек** (`ec-core::settings`): `SCHEMA_VERSION` + `MIGRATIONS: &[(u32, fn)]`; `migrate()` применяет недостающие шаги по порядку и возвращает `{from, to}`; неизвестные поля — `Settings::extra` (`#[serde(flatten)]`), их и версию схемы не перезаписывает и `update_settings`. Тест проверяет, что шаги идут подряд и заканчиваются на `SCHEMA_VERSION`.
+- **Карантин модулей** (`ec-core::session::Module`): `set_active()` пишется в `session.json` до запуска рискованного кода; на старте после сбоя активные модули получают +1, на 2 — карантин; `release()` снимает. Оверлей выключается при карантине в `overlay::sync`. Команды `release_module`, `get_startup_info` (поля `quarantined`, `newlyQuarantined`).
+- **Версии Windows** (`ec-core::platform`, `ec_win::os_build`): `support(feature, build)` → `supported` / `unverified` / `tooOld`; команда `get_platform_info`.
