@@ -1,13 +1,16 @@
+use crate::autostart;
 use crate::cursors;
 use crate::governor::{self, Governor, GovernorStatus};
 use crate::hotkey;
+use crate::maintenance;
 use crate::overlay;
+use crate::session::Session;
 use crate::state::AppState;
 use crate::tray;
+use ec_core::session::StartupVerdict;
 use ec_core::settings::{Settings, SCHEMA_VERSION};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
-use tauri_plugin_autostart::ManagerExt;
 
 #[tauri::command]
 pub fn get_settings(state: State<'_, AppState>) -> Settings {
@@ -65,23 +68,52 @@ pub fn update_settings(
 }
 
 #[tauri::command]
+pub fn get_startup_info(app: AppHandle) -> StartupVerdict {
+    app.state::<Session>().verdict()
+}
+
+/// Leaves safe mode: effects and trail may run again right away.
+#[tauri::command]
+pub fn leave_safe_mode(app: AppHandle) -> Option<GovernorStatus> {
+    app.state::<Session>().leave_safe_mode();
+    governor::recompute(&app, true);
+    app.state::<Governor>().status()
+}
+
+#[tauri::command]
+pub async fn reset_all(app: AppHandle) -> Result<Settings, String> {
+    maintenance::reset_all(&app).inspect_err(|e| log::warn!("reset_all failed: {e}"))
+}
+
+#[tauri::command]
+pub async fn export_diagnostics(app: AppHandle, path: String) -> Result<(), String> {
+    maintenance::export_diagnostics(&app, &path)
+        .inspect_err(|e| log::warn!("export_diagnostics failed: {e}"))
+}
+
+#[tauri::command]
+pub fn get_resource_usage(app: AppHandle) -> maintenance::Usage {
+    app.state::<maintenance::UsageMeter>().sample()
+}
+
+#[tauri::command]
 pub async fn list_cursor_sets(app: AppHandle) -> Result<Vec<cursors::CursorSetInfo>, String> {
     cursors::list(&app)
 }
 
 #[tauri::command]
 pub async fn apply_cursor_set(app: AppHandle, id: String) -> Result<Settings, String> {
-    cursors::apply(&app, &id)
+    cursors::apply(&app, &id).inspect_err(|e| log::warn!("apply_cursor_set failed: {e}"))
 }
 
 #[tauri::command]
 pub async fn set_cursor_size(app: AppHandle, step: u32) -> Result<Settings, String> {
-    cursors::set_size(&app, step)
+    cursors::set_size(&app, step).inspect_err(|e| log::warn!("set_cursor_size failed: {e}"))
 }
 
 #[tauri::command]
 pub async fn restore_cursors(app: AppHandle) -> Result<Settings, String> {
-    cursors::restore(&app)
+    cursors::restore(&app).inspect_err(|e| log::warn!("restore_cursors failed: {e}"))
 }
 
 #[tauri::command]
@@ -90,6 +122,7 @@ pub async fn import_cursor_set(
     folder: String,
 ) -> Result<cursors::CursorSetInfo, String> {
     cursors::import(&app, std::path::Path::new(&folder))
+        .inspect_err(|e| log::warn!("import_cursor_set failed: {e}"))
 }
 
 #[tauri::command]
@@ -117,15 +150,12 @@ pub fn set_autostart(
     state: State<'_, AppState>,
     enabled: bool,
 ) -> Result<Settings, String> {
-    let launcher = app.autolaunch();
     if enabled {
-        launcher.enable()
+        autostart::enable(&app)?;
     } else {
-        launcher.disable()
+        autostart::disable(&app)?;
     }
-    .map_err(|e| e.to_string())?;
-
-    let actual = launcher.is_enabled().unwrap_or(enabled);
+    let actual = autostart::is_enabled(&app);
     let snapshot = {
         let mut s = state.settings();
         s.autostart = actual;

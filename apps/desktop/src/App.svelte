@@ -57,7 +57,7 @@
     {#if !settings.loaded}
       <span class="visually-hidden">{t('app.name')}</span>
     {:else if page === 'home'}
-      <Home />
+      <Home onnavigate={navigate} />
     {:else if page === 'cursors'}
       <Cursors />
     {:else if page === 'effects'}

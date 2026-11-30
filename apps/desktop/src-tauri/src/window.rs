@@ -59,7 +59,7 @@ pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
                 }
             });
         }
-        Err(e) => eprintln!("failed to create main window: {e}"),
+        Err(e) => log::warn!("failed to create main window: {e}"),
     }
 }
 
@@ -88,7 +88,7 @@ fn on_main_window_close<R: Runtime>(app: &AppHandle<R>) {
             s.clone()
         };
         if let Err(e) = state.store.save(&snapshot) {
-            eprintln!("failed to save settings: {e}");
+            log::warn!("failed to save settings: {e}");
         }
     }
     // The close proceeds and destroys the window; RunEvent::ExitRequested

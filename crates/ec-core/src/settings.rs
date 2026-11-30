@@ -197,6 +197,7 @@ impl Settings {
     pub fn pause_rules(&self) -> PauseRules {
         PauseRules {
             manual_pause: self.effects_paused,
+            safe_mode: false,
             pause_on_fullscreen: self.pause_on_fullscreen,
             pause_on_battery_saver: self.pause_on_battery_saver,
             never_pause_apps: self.never_pause_apps.clone(),

@@ -7,8 +7,9 @@ use ec_core::journal::RegValue;
 use windows::core::{HSTRING, PCWSTR};
 use windows::Win32::Foundation::ERROR_FILE_NOT_FOUND;
 use windows::Win32::System::Registry::{
-    RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_DWORD, REG_EXPAND_SZ,
-    REG_SZ, REG_VALUE_TYPE, RRF_NOEXPAND, RRF_RT_REG_DWORD, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ,
+    RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY, HKEY_CURRENT_USER, REG_DWORD,
+    REG_EXPAND_SZ, REG_SZ, REG_VALUE_TYPE, RRF_NOEXPAND, RRF_RT_REG_DWORD, RRF_RT_REG_EXPAND_SZ,
+    RRF_RT_REG_SZ,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     SystemParametersInfoW, SPIF_SENDCHANGE, SPIF_UPDATEINIFILE, SPI_SETCURSORS,
@@ -19,13 +20,18 @@ pub const ACCESSIBILITY_KEY: &str = r"Software\Microsoft\Accessibility";
 
 /// Reads a value under HKCU. `Ok(None)` when it does not exist.
 pub fn read_value(key: &str, name: &str) -> windows::core::Result<Option<RegValue>> {
+    read_value_in(HKEY_CURRENT_USER, key, name)
+}
+
+/// Reads a value under any hive (read-only use of HKLM for diagnostics).
+pub fn read_value_in(hive: HKEY, key: &str, name: &str) -> windows::core::Result<Option<RegValue>> {
     let (key_w, name_w) = (HSTRING::from(key), HSTRING::from(name));
     let mut kind = REG_VALUE_TYPE::default();
     let mut size = 0u32;
     // SAFETY: first call queries type and size only.
     let probe = unsafe {
         RegGetValueW(
-            HKEY_CURRENT_USER,
+            hive,
             &key_w,
             &name_w,
             RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_RT_REG_DWORD | RRF_NOEXPAND,
@@ -43,7 +49,7 @@ pub fn read_value(key: &str, name: &str) -> windows::core::Result<Option<RegValu
     // SAFETY: buffer sized by the probe above.
     unsafe {
         RegGetValueW(
-            HKEY_CURRENT_USER,
+            hive,
             &key_w,
             &name_w,
             RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_RT_REG_DWORD | RRF_NOEXPAND,
@@ -134,13 +140,22 @@ pub fn set_or_delete(key: &str, name: &str, value: Option<&RegValue>) -> windows
 /// Makes Windows reload the cursor scheme and size from the registry.
 pub fn refresh_cursors() -> windows::core::Result<()> {
     // SAFETY: documented broadcast-style system call without buffers.
-    unsafe {
+    let result = unsafe {
         SystemParametersInfoW(
             SPI_SETCURSORS,
             0,
             None,
             SPIF_UPDATEINIFILE | SPIF_SENDCHANGE,
         )
+    };
+    match result {
+        // SPI_SETCURSORS can return FALSE without setting a last error even
+        // though the cursors were reloaded; an error code of 0 is success.
+        Err(e) if e.code().is_ok() => {
+            log::info!("SPI_SETCURSORS returned FALSE with no error code; treated as success");
+            Ok(())
+        }
+        other => other,
     }
 }
 

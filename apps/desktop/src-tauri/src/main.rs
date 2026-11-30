@@ -1,17 +1,22 @@
 // Hide the console window in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod autostart;
 mod commands;
 mod cursors;
 mod governor;
 mod hotkey;
 mod i18n;
+mod logger;
+mod maintenance;
 mod overlay;
+mod session;
 mod state;
 mod tray;
 mod window;
 
 use ec_core::journal::JournalStore;
+use ec_core::session::SessionStore;
 use ec_core::settings::SettingsStore;
 use state::AppState;
 use tauri::{Manager, RunEvent};
@@ -19,12 +24,20 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 /// Passed by the autostart entry so the app starts silently in the tray.
 const MINIMIZED_ARG: &str = "--minimized";
+/// Asks an already running instance to exit cleanly.
+const QUIT_ARG: &str = "--quit";
 
 fn main() {
     let app = tauri::Builder::default()
         // Must be registered first: a second launch focuses the running instance.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            window::show_main_window(app);
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if args.iter().any(|a| a == QUIT_ARG) {
+                // `eclipse-custom.exe --quit`: clean exit of the running
+                // instance (used by tests and, later, the installer).
+                app.exit(0);
+            } else {
+                window::show_main_window(app);
+            }
         }))
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
@@ -35,13 +48,18 @@ fn main() {
         .plugin(hotkey::plugin())
         .setup(|app| {
             let data_dir = app.path().data_dir()?.join("EclipseCustom");
+            let local_dir = app.path().local_data_dir()?.join("EclipseCustom");
+            logger::init(&local_dir.join("logs"));
+            log::info!("Eclipse Custom {} starting", app.package_info().version);
+            app.manage(session::Session::start(SessionStore::new(&data_dir)));
+            app.manage(maintenance::UsageMeter::default());
             let store = SettingsStore::new(&data_dir);
             let outcome = store.load()?;
             if let Some(backup) = &outcome.corrupt_backup {
-                eprintln!("settings file was corrupt, moved to {}", backup.display());
+                log::warn!("settings file was corrupt, moved to {}", backup.display());
             }
             if !outcome.reset_fields.is_empty() {
-                eprintln!(
+                log::warn!(
                     "invalid settings reset to defaults: {:?}",
                     outcome.reset_fields
                 );
@@ -64,7 +82,7 @@ fn main() {
                 // Keep the unreadable file for manual recovery; never overwrite it.
                 let aside = journal_store.path().with_extension("corrupt.json");
                 let _ = std::fs::rename(journal_store.path(), &aside);
-                eprintln!(
+                log::warn!(
                     "state journal unreadable ({e}), moved to {}",
                     aside.display()
                 );
@@ -78,7 +96,12 @@ fn main() {
             hotkey::apply(app.handle(), hotkey_enabled);
 
             let handle = app.handle().clone();
-            ec_win::spawn_system_watcher(move |signals| governor::on_signals(&handle, signals));
+            let end_handle = app.handle().clone();
+            ec_win::spawn_system_watcher(
+                move |signals| governor::on_signals(&handle, signals),
+                // Sign-out, restart or shutdown is a clean end, not a crash.
+                move || end_handle.state::<session::Session>().clean_exit(),
+            );
             cursors::spawn_seasonal_watch(app.handle().clone());
 
             let start_minimized = std::env::args().any(|a| a == MINIMIZED_ARG);
@@ -100,11 +123,20 @@ fn main() {
             commands::set_cursor_size,
             commands::restore_cursors,
             commands::import_cursor_set,
+            commands::get_startup_info,
+            commands::leave_safe_mode,
+            commands::reset_all,
+            commands::export_diagnostics,
+            commands::get_resource_usage,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build Tauri application");
 
-    app.run(|_app, event| {
+    app.run(|app, event| {
+        if let RunEvent::Exit = event {
+            app.state::<session::Session>().clean_exit();
+            log::info!("clean exit");
+        }
         // Closing the last window must not quit: the app lives on in the tray.
         // An explicit app.exit(code) carries Some(code) and is let through.
         if let RunEvent::ExitRequested {

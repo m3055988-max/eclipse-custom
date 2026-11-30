@@ -181,7 +181,9 @@ pub fn apply<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<Settings, Strin
         reg::write_value(CURSORS_KEY, SCHEME_SOURCE, &RegValue::Dword { data: 1 })
             .map_err(|e| e.to_string())?;
     }
+    let refresh = std::time::Instant::now();
     reg::refresh_cursors().map_err(|e| e.to_string())?;
+    log::info!("cursor refresh took {} ms", refresh.elapsed().as_millis());
     state.update_settings(|s| s.cursor_set = Some(manifest.id.clone()))
 }
 
@@ -216,7 +218,9 @@ pub fn set_size<R: Runtime>(app: &AppHandle<R>, step: u32) -> Result<Settings, S
         )
         .map_err(|e| e.to_string())?;
     }
+    let refresh = std::time::Instant::now();
     reg::refresh_cursors().map_err(|e| e.to_string())?;
+    log::info!("cursor refresh took {} ms", refresh.elapsed().as_millis());
     state.update_settings(|s| s.cursor_size = step)
 }
 
@@ -235,7 +239,9 @@ pub fn restore<R: Runtime>(app: &AppHandle<R>) -> Result<Settings, String> {
             .save(&journal)
             .map_err(|e| e.to_string())?;
     }
+    let refresh = std::time::Instant::now();
     reg::refresh_cursors().map_err(|e| e.to_string())?;
+    log::info!("cursor refresh took {} ms", refresh.elapsed().as_millis());
     let step = current_size_step();
     state.update_settings(|s| {
         s.cursor_set = None;
@@ -347,7 +353,7 @@ pub fn sync_seasonal<R: Runtime>(app: &AppHandle<R>) {
     let wanted = settings.season_cursor_sets.for_season(season).to_string();
     if settings.cursor_set.as_deref() != Some(wanted.as_str()) {
         if let Err(e) = apply(app, &wanted) {
-            eprintln!("seasonal cursors: {e}");
+            log::warn!("seasonal cursors: {e}");
         }
     }
 }

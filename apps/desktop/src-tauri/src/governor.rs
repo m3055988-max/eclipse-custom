@@ -68,7 +68,8 @@ pub fn set_hotkey_active<R: Runtime>(app: &AppHandle<R>, active: bool) {
 pub fn recompute<R: Runtime>(app: &AppHandle<R>, resume_now: bool) {
     // Lock order: settings first (released here), then governor.
     let settings = app.state::<AppState>().snapshot();
-    let rules = settings.pause_rules();
+    let mut rules = settings.pause_rules();
+    rules.safe_mode = app.state::<crate::session::Session>().safe_mode();
 
     let status = {
         let governor = app.state::<Governor>();
@@ -90,8 +91,7 @@ pub fn recompute<R: Runtime>(app: &AppHandle<R>, resume_now: bool) {
         inner.last = Some(status.clone());
         status
     };
-    #[cfg(debug_assertions)]
-    eprintln!("[governor] {:?}", status.run);
+    log::info!("effects: {:?}", status.run);
     let _ = app.emit(STATUS_EVENT, &status);
     crate::overlay::sync(app);
 }
@@ -105,7 +105,7 @@ pub fn set_effects_paused<R: Runtime>(app: &AppHandle<R>, paused: bool) {
         (s.clone(), s.language)
     };
     if let Err(e) = state.store.save(&snapshot) {
-        eprintln!("failed to save settings: {e}");
+        log::warn!("failed to save settings: {e}");
     }
     tray::refresh_menu(app, lang, paused);
     recompute(app, !paused);

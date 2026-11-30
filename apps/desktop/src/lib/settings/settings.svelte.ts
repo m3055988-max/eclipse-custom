@@ -7,6 +7,8 @@ import {
   PREVIEW_CURSOR_SETS,
   type AppInfo,
   type CursorSetInfo,
+  type StartupInfo,
+  type Usage,
   type GovernorStatus,
   type Settings,
 } from './types';
@@ -30,6 +32,7 @@ class SettingsState {
   value = $state<Settings>({ ...DEFAULT_SETTINGS });
   info = $state<AppInfo>({ version: '0.1.0', dataDir: '' });
   status = $state<GovernorStatus>(previewStatus(DEFAULT_SETTINGS));
+  startup = $state<StartupInfo>({ crashedLastTime: false, consecutiveCrashes: 0, safeMode: false });
   loaded = $state(false);
   error = $state<string | null>(null);
 
@@ -41,6 +44,7 @@ class SettingsState {
         this.info = await invoke<AppInfo>('app_info');
         const status = await invoke<GovernorStatus | null>('get_governor_status');
         if (status) this.status = status;
+        await this.loadStartup();
       } catch (e) {
         this.error = String(e);
       }
@@ -147,6 +151,69 @@ class SettingsState {
       return set;
     } catch (e) {
       this.error = t('errors.importFailed', { reason: String(e) });
+      return null;
+    }
+  }
+
+  async loadStartup(): Promise<void> {
+    if (!isTauri()) return;
+    try {
+      this.startup = await invoke<StartupInfo>('get_startup_info');
+    } catch {
+      // Not critical: the banners just stay hidden.
+    }
+  }
+
+  async leaveSafeMode(): Promise<void> {
+    if (!isTauri()) {
+      this.startup = { ...this.startup, safeMode: false };
+      return;
+    }
+    const status = await invoke<GovernorStatus | null>('leave_safe_mode');
+    if (status) this.status = status;
+    this.startup = { ...this.startup, safeMode: false };
+  }
+
+  async resetAll(): Promise<boolean> {
+    if (!isTauri()) {
+      this.value = { ...DEFAULT_SETTINGS, language: this.value.language };
+      return true;
+    }
+    try {
+      this.value = await invoke<Settings>('reset_all');
+      this.error = null;
+      return true;
+    } catch (e) {
+      this.error = t('errors.resetFailed', { reason: String(e) });
+      return false;
+    }
+  }
+
+  /** Asks where to save and writes the diagnostics report there. */
+  async exportDiagnostics(): Promise<boolean> {
+    if (!isTauri()) return false;
+    const { save } = await import('@tauri-apps/plugin-dialog');
+    const date = new Date().toISOString().slice(0, 10);
+    const path = await save({
+      defaultPath: `eclipse-custom-diagnostics-${date}.txt`,
+      filters: [{ name: 'Text', extensions: ['txt'] }],
+    });
+    if (!path) return false;
+    try {
+      await invoke('export_diagnostics', { path });
+      this.error = null;
+      return true;
+    } catch (e) {
+      this.error = t('errors.exportFailed', { reason: String(e) });
+      return false;
+    }
+  }
+
+  async usage(): Promise<Usage | null> {
+    if (!isTauri()) return { cpuPercent: 0.2, memoryMb: 104, processes: 7 };
+    try {
+      return await invoke<Usage>('get_resource_usage');
+    } catch {
       return null;
     }
   }

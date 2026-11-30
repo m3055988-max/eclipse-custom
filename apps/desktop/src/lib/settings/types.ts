@@ -96,6 +96,27 @@ export function resolveSeason(choice: SeasonChoice, month: number): Season {
   return choice === 'auto' ? seasonForMonth(month) : choice;
 }
 
+/** Mirrors `ec_core::session::StartupVerdict`. */
+export interface StartupInfo {
+  crashedLastTime: boolean;
+  consecutiveCrashes: number;
+  safeMode: boolean;
+}
+
+/** Mirrors `maintenance::Usage`: the app's own process tree. */
+export interface Usage {
+  cpuPercent: number | null;
+  memoryMb: number;
+  processes: number;
+}
+
+/** "0,2 %" / "0.2%" with one decimal; tiny values show as "< 0,1 %". */
+export function formatCpu(value: number, locale: 'ru' | 'en'): string {
+  const sep = locale === 'ru' ? ' ' : '';
+  if (value > 0 && value < 0.1) return `< ${(0.1).toLocaleString(locale)}${sep}%`;
+  return `${value.toLocaleString(locale, { maximumFractionDigits: 1, minimumFractionDigits: 1 })}${sep}%`;
+}
+
 export interface AppInfo {
   version: string;
   dataDir: string;
@@ -104,6 +125,7 @@ export interface AppInfo {
 /** Mirrors `ec_core::governor::PauseReason`. */
 export type PauseReason =
   | { kind: 'manual' }
+  | { kind: 'safeMode' }
   | { kind: 'sessionLocked' }
   | { kind: 'displayOff' }
   | { kind: 'fullscreen'; process: string | null }

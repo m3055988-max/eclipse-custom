@@ -61,6 +61,8 @@ pub struct SystemSignals {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PauseRules {
     pub manual_pause: bool,
+    /// Started in safe mode after repeated crashes; cleared by the user.
+    pub safe_mode: bool,
     pub pause_on_fullscreen: bool,
     pub pause_on_battery_saver: bool,
     /// Fullscreen windows of these processes never pause effects.
@@ -73,6 +75,7 @@ pub struct PauseRules {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum PauseReason {
     Manual,
+    SafeMode,
     SessionLocked,
     DisplayOff,
     Fullscreen { process: Option<String> },
@@ -122,6 +125,9 @@ pub fn evaluate(signals: &SystemSignals, rules: &PauseRules) -> RunState {
 
     if rules.manual_pause {
         return paused(PauseReason::Manual);
+    }
+    if rules.safe_mode {
+        return paused(PauseReason::SafeMode);
     }
     if signals.session_locked {
         return paused(PauseReason::SessionLocked);
@@ -347,6 +353,26 @@ mod tests {
             reason(evaluate(&screen_on, &rules())),
             PauseReason::Fullscreen { .. }
         ));
+    }
+
+    #[test]
+    fn safe_mode_pauses_after_manual() {
+        let r = PauseRules {
+            safe_mode: true,
+            ..rules()
+        };
+        assert_eq!(
+            reason(evaluate(&fullscreen("game.exe"), &r)),
+            PauseReason::SafeMode
+        );
+        let both = PauseRules {
+            manual_pause: true,
+            ..r
+        };
+        assert_eq!(
+            reason(evaluate(&SystemSignals::default(), &both)),
+            PauseReason::Manual
+        );
     }
 
     #[test]

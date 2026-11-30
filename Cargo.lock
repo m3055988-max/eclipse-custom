@@ -975,6 +975,7 @@ name = "ec-overlay"
 version = "0.1.0"
 dependencies = [
  "ec-core",
+ "log",
  "windows",
  "windows-numerics",
 ]
@@ -984,6 +985,7 @@ name = "ec-win"
 version = "0.1.0"
 dependencies = [
  "ec-core",
+ "log",
  "windows",
 ]
 
@@ -994,6 +996,7 @@ dependencies = [
  "ec-core",
  "ec-overlay",
  "ec-win",
+ "log",
  "serde",
  "serde_json",
  "tauri",
