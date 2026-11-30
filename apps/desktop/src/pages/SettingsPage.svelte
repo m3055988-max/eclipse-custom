@@ -1,5 +1,7 @@
 <script lang="ts">
+  import AppList from '../lib/components/AppList.svelte';
   import Card from '../lib/components/Card.svelte';
+  import LoadSlider from '../lib/components/LoadSlider.svelte';
   import Segmented from '../lib/components/Segmented.svelte';
   import SettingRow from '../lib/components/SettingRow.svelte';
   import Toggle from '../lib/components/Toggle.svelte';
@@ -13,6 +15,12 @@
     { value: 'ru', label: 'Русский' },
     { value: 'en', label: 'English' },
   ];
+  // Running apps with windows, refreshed whenever an exception field gets focus.
+  let suggestions = $state<string[]>([]);
+  async function loadSuggestions() {
+    suggestions = await settings.listWindowProcesses();
+  }
+
   let motionOptions = $derived<{ value: ReducedMotion; label: string }[]>([
     { value: 'system', label: t('settings.motion.system') },
     { value: 'on', label: t('settings.motion.on') },
@@ -56,6 +64,78 @@
     </SettingRow>
   </Card>
 
+  <Card title={t('performance.title')}>
+    <div class="load">
+      <div class="load-title" id="set-load">{t('performance.load')}</div>
+      <div class="load-hint">{t('performance.loadHint')}</div>
+      <LoadSlider
+        labelledby="set-load"
+        value={settings.value.loadLevel}
+        onchange={(v) => settings.update({ loadLevel: v })}
+      />
+    </div>
+    <SettingRow
+      id="set-fullscreen"
+      title={t('performance.pauseOnFullscreen')}
+      hint={t('performance.pauseOnFullscreenHint')}
+    >
+      <Toggle
+        labelledby="set-fullscreen"
+        checked={settings.value.pauseOnFullscreen}
+        onchange={(v) => settings.update({ pauseOnFullscreen: v })}
+      />
+    </SettingRow>
+    <SettingRow id="set-battery" title={t('performance.pauseOnBatterySaver')}>
+      <Toggle
+        labelledby="set-battery"
+        checked={settings.value.pauseOnBatterySaver}
+        onchange={(v) => settings.update({ pauseOnBatterySaver: v })}
+      />
+    </SettingRow>
+    <SettingRow
+      id="set-hotkey"
+      title={t('performance.hotkey')}
+      hint={settings.value.pauseHotkeyEnabled && !settings.status.hotkeyActive
+        ? t('performance.hotkeyBusy')
+        : t('performance.hotkeyHint')}
+    >
+      <Toggle
+        labelledby="set-hotkey"
+        checked={settings.value.pauseHotkeyEnabled}
+        onchange={(v) => settings.update({ pauseHotkeyEnabled: v })}
+      />
+    </SettingRow>
+    <SettingRow
+      id="set-ui-accel"
+      title={t('performance.uiAcceleration')}
+      hint={t('performance.uiAccelerationHint')}
+    >
+      <Toggle
+        labelledby="set-ui-accel"
+        checked={settings.value.uiHardwareAcceleration}
+        onchange={(v) => settings.update({ uiHardwareAcceleration: v })}
+      />
+    </SettingRow>
+    <AppList
+      id="never-pause"
+      title={t('performance.neverPause')}
+      hint={t('performance.neverPauseHint')}
+      apps={settings.value.neverPauseApps}
+      {suggestions}
+      onfocus={loadSuggestions}
+      onchange={(apps) => settings.update({ neverPauseApps: apps })}
+    />
+    <AppList
+      id="always-pause"
+      title={t('performance.alwaysPause')}
+      hint={t('performance.alwaysPauseHint')}
+      apps={settings.value.alwaysPauseApps}
+      {suggestions}
+      onfocus={loadSuggestions}
+      onchange={(apps) => settings.update({ alwaysPauseApps: apps })}
+    />
+  </Card>
+
   <Card title={t('settings.accessibility')}>
     <SettingRow
       id="set-motion"
@@ -96,6 +176,20 @@
   h1 {
     font-size: 22px;
     font-weight: 600;
+  }
+  .load {
+    padding: 14px 0;
+  }
+  .load-title {
+    font-weight: 500;
+  }
+  .load-hint {
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .load + :global(.row) {
+    border-top: 1px solid var(--line);
   }
   dl {
     display: grid;

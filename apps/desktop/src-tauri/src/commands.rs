@@ -1,3 +1,5 @@
+use crate::governor::{self, Governor, GovernorStatus};
+use crate::hotkey;
 use crate::state::AppState;
 use crate::tray;
 use ec_core::settings::{Settings, SCHEMA_VERSION};
@@ -11,26 +13,57 @@ pub fn get_settings(state: State<'_, AppState>) -> Settings {
 }
 
 /// Replaces the settings with `settings` and persists them.
-/// `autostart` and `schemaVersion` are owned by the backend and are not taken from the UI.
+///
+/// Fields owned by the backend are kept from the current state, never taken
+/// from the UI: `schemaVersion`, `autostart` (registry), `effectsPaused`
+/// (tray/hotkey may change it concurrently) and `trayHintShown`.
 #[tauri::command]
 pub fn update_settings(
     app: AppHandle,
     state: State<'_, AppState>,
     mut settings: Settings,
 ) -> Result<Settings, String> {
-    let language_changed = {
+    settings.sanitize();
+    let (language_changed, hotkey_changed) = {
         let mut current = state.settings();
         settings.schema_version = SCHEMA_VERSION;
         settings.autostart = current.autostart;
+        settings.effects_paused = current.effects_paused;
+        settings.tray_hint_shown = current.tray_hint_shown;
         state.store.save(&settings).map_err(|e| e.to_string())?;
-        let changed = current.language != settings.language;
+        let changes = (
+            current.language != settings.language,
+            current.pause_hotkey_enabled != settings.pause_hotkey_enabled,
+        );
         *current = settings.clone();
-        changed
+        changes
     };
     if language_changed {
-        tray::refresh_menu(&app, settings.language);
+        tray::refresh_menu(&app, settings.language, settings.effects_paused);
     }
+    if hotkey_changed {
+        hotkey::apply(&app, settings.pause_hotkey_enabled);
+    }
+    governor::recompute(&app, false);
     Ok(settings)
+}
+
+#[tauri::command]
+pub fn get_governor_status(app: AppHandle) -> Option<GovernorStatus> {
+    app.state::<Governor>().status()
+}
+
+/// Pauses or resumes all effects by hand; returns the updated settings.
+#[tauri::command]
+pub fn set_effects_paused(app: AppHandle, state: State<'_, AppState>, paused: bool) -> Settings {
+    governor::set_effects_paused(&app, paused);
+    state.snapshot()
+}
+
+/// Executable names of apps with visible windows (suggestions for exception lists).
+#[tauri::command]
+pub async fn list_window_processes() -> Vec<String> {
+    ec_win::list_window_processes()
 }
 
 /// Enables or disables launch at sign-in (HKCU\...\Run, no admin rights needed).

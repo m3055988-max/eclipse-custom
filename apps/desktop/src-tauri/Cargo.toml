@@ -16,9 +16,11 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 ec-core = { path = "../../../crates/ec-core" }
+ec-win = { path = "../../../crates/ec-win" }
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-autostart = "2"
+tauri-plugin-global-shortcut = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-single-instance = "2"

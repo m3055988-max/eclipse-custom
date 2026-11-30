@@ -9,8 +9,9 @@ eclipse-custom.exe
 ├─ UI (WebView2, Svelte)  ⇄  Tauri commands / events  ⇄  Core (Rust)
 │                                                      ├─ Settings        — ec-core::settings        [срез 1 ✔]
 │                                                      ├─ Tray, autostart, single instance            [срез 1 ✔]
-│                                                      ├─ Governor (FPS, «Нагрузка», пауза)          [срез 2]
-│                                                      ├─ Fullscreen watcher                          [срез 2]
+│                                                      ├─ Governor (FPS, «Нагрузка», пауза)          [срез 2 ✔] ec-core::governor + src-tauri/governor.rs
+│                                                      ├─ System watcher (поток Win32)               [срез 2 ✔] ec-win
+│                                                      ├─ Hotkey Ctrl+Alt+E                           [срез 2 ✔]
 │                                                      ├─ State Journal (бэкап и откат твиков)        [срез 4–5]
 │                                                      ├─ Overlay engine (DComp + D2D, по монитору)   [срез 3]
 │                                                      └─ Cursor service                              [срез 4]
@@ -47,6 +48,28 @@ eclipse-custom.exe
 | `update_settings(settings)` | Сохраняет настройки (кроме `autostart` и `schemaVersion`), обновляет язык меню трея |
 | `set_autostart(enabled)` | Включает/выключает автозапуск, возвращает фактическое состояние |
 | `app_info` | Версия и папка данных |
+| `get_governor_status` | Текущее состояние: работают/пауза + причина, FPS, плотность, активна ли горячая клавиша |
+| `set_effects_paused(paused)` | Ручная пауза (то же, что пункт трея и Ctrl+Alt+E) |
+| `list_window_processes` | Имена exe приложений с видимыми окнами — подсказки для списков исключений |
+
+Событие `governor-status` (Core → UI) приходит при каждом изменении состояния.
+
+## Governor (срез 2)
+
+```
+ec-win watcher thread ──SystemSignals (событие или тик 1 с)──▶ governor::on_signals
+settings (правила) ─────────────────────────────────────────▶ evaluate() ─▶ Debouncer ─▶ GovernorStatus ─▶ emit + (срез 3) оверлеи
+трей / Ctrl+Alt+E / кнопка «Главной» ─▶ set_effects_paused ─▶┘
+```
+
+- **Сигналы** (`ec-win`): процесс активного окна, «окно закрывает весь монитор», блокировка сеанса, дисплей выключен, энергосбережение.
+  - Смена активного окна — `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)`.
+  - Блокировка — `WTSRegisterSessionNotification`; дисплей — `RegisterPowerSettingNotification(GUID_CONSOLE_DISPLAY_STATE)`.
+  - Полноэкранность — `SHQueryUserNotificationState` (эксклюзивный D3D, презентация) или геометрия окна против `rcMonitor`; развёрнутое окно с заголовком не считается полноэкранным; рабочий стол и панель задач исключены.
+  - Энергосбережение — `GetSystemPowerStatus().SystemStatusFlag`.
+- **Решение** (`ec-core::governor::evaluate`): приоритет причин — ручная → блокировка → дисплей → «всегда пауза» → полноэкранное (с учётом «никогда не паузить») → энергосбережение.
+- **Debouncer**: пауза мгновенно, возобновление после 2 с непрерывного «можно работать»; ручное снятие паузы — сразу.
+- Права администратора не нужны: имя процесса читается через `PROCESS_QUERY_LIMITED_INFORMATION`.
 
 ## Фронтенд (`apps/desktop/src`)
 

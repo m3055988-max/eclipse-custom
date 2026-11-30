@@ -1,9 +1,31 @@
 use crate::i18n::{tr, Key};
 use crate::state::AppState;
+use std::sync::OnceLock;
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_notification::NotificationExt;
 
 pub const MAIN_WINDOW: &str = "main";
+
+/// Tauri's default WebView2 arguments; overriding the arguments replaces them,
+/// so they are repeated here.
+const BASE_BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+
+/// GPU acceleration of the WebView, fixed at startup: all WebViews of a process
+/// must share one WebView2 environment, so the setting applies after a restart.
+static UI_ACCELERATION: OnceLock<bool> = OnceLock::new();
+
+pub fn init_ui_acceleration(enabled: bool) {
+    let _ = UI_ACCELERATION.set(enabled);
+}
+
+fn browser_args() -> String {
+    if UI_ACCELERATION.get().copied().unwrap_or(false) {
+        BASE_BROWSER_ARGS.to_string()
+    } else {
+        // Software rendering: ~77 MB less while the window is open (docs/PERF.md).
+        format!("{BASE_BROWSER_ARGS} --disable-gpu")
+    }
+}
 
 /// Shows the main window, creating it if it was destroyed on close.
 ///
@@ -23,6 +45,7 @@ pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
         .min_inner_size(900.0, 600.0)
         .center()
         .theme(Some(tauri::Theme::Dark))
+        .additional_browser_args(&browser_args())
         // The frontend shows the window once it has painted, avoiding a white flash.
         .visible(false)
         .build();

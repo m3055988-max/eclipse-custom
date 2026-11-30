@@ -20,7 +20,6 @@
     "quickTitle": "Quick settings",
     "nextTitle": "Coming soon",
     "next": {
-      "gameMode": "Pause every effect in games and fullscreen apps",
       "seasons": "Four seasons: snow, petals, fireflies, and falling leaves",
       "cursors": "Cursor library, cursor trails, and seasonal switching"
     }
@@ -75,6 +74,54 @@
     "dataDir": "Data folder",
     "license": "License",
     "privacy": "The app collects no telemetry and never goes online without your permission."
+  },
+  "governor": {
+    "title": "Effects",
+    "running": "Running",
+    "paused": "Paused",
+    "pause": "Pause",
+    "resume": "Resume",
+    "hotkeyHint": "Ctrl+Alt+E pauses from any app",
+    "limits": "{fps} fps · {density}% density",
+    "reason": {
+      "manual": "You paused the effects",
+      "sessionLocked": "The computer is locked",
+      "displayOff": "The display is off",
+      "fullscreen": "A fullscreen app is open",
+      "fullscreenApp": "Fullscreen: {app}",
+      "app": "An app from your exception list is active: {app}",
+      "batterySaver": "Energy saver is on"
+    }
+  },
+  "performance": {
+    "title": "Performance",
+    "load": "Load",
+    "loadHint": "Limits the frame rate and the number of particles in every effect.",
+    "levels": {
+      "minimum": "Minimum",
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High",
+      "maximum": "Maximum"
+    },
+    "pauseOnFullscreen": "Pause in fullscreen apps",
+    "pauseOnFullscreenHint": "Games, fullscreen video, and presentations. Effects come back 2 seconds after you leave.",
+    "pauseOnBatterySaver": "Pause when energy saver is on",
+    "hotkey": "Ctrl+Alt+E hotkey",
+    "hotkeyHint": "Pauses and resumes effects from any app.",
+    "hotkeyBusy": "Another app already uses this shortcut. Use the tray menu or the Home button instead.",
+    "uiAcceleration": "Hardware-accelerated interface",
+    "uiAccelerationHint": "The settings window is drawn by the GPU: smoother animations, about 75 MB more memory. Effects aren't affected. Applies after the app restarts.",
+    "neverPause": "Never pause for",
+    "neverPauseHint": "Fullscreen windows of these apps don't stop the effects.",
+    "alwaysPause": "Always pause for",
+    "alwaysPauseHint": "Effects stop while these apps are active, even windowed.",
+    "addPlaceholder": "game.exe",
+    "add": "Add",
+    "remove": "Remove {app}",
+    "empty": "No apps yet",
+    "invalidName": "Enter a program file name, like game.exe",
+    "duplicate": "Already in the list"
   },
   "errors": {
     "saveFailed": "Couldn't save settings: {reason}",

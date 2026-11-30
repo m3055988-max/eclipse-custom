@@ -5,6 +5,7 @@
 //! that is not valid JSON at all is moved aside (never deleted) before defaults
 //! are used. Saving is atomic: write to a temp file, flush, then rename.
 
+use crate::governor::{is_valid_process_name, normalize_process_name, LoadLevel, PauseRules};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::fs;
@@ -47,6 +48,24 @@ pub struct Settings {
     pub reduced_motion: ReducedMotion,
     /// The one-time "still running in the tray" notice was already shown.
     pub tray_hint_shown: bool,
+
+    // Performance governor (slice 2). Added fields default via `serde(default)`,
+    // so no schema bump is needed.
+    pub load_level: LoadLevel,
+    /// Effects paused by the user; survives restarts.
+    pub effects_paused: bool,
+    pub pause_on_fullscreen: bool,
+    pub pause_on_battery_saver: bool,
+    /// Fullscreen windows of these processes never pause effects.
+    pub never_pause_apps: Vec<String>,
+    /// These processes pause effects whenever they are in the foreground.
+    pub always_pause_apps: Vec<String>,
+    /// Global Ctrl+Alt+E toggles the manual pause.
+    pub pause_hotkey_enabled: bool,
+    /// GPU acceleration for the settings window's WebView2. Off by default:
+    /// saves ~77 MB while the window is open (see docs/PERF.md). Overlays are
+    /// rendered natively and are not affected.
+    pub ui_hardware_acceleration: bool,
 }
 
 impl Default for Settings {
@@ -58,6 +77,41 @@ impl Default for Settings {
             autostart: false,
             reduced_motion: ReducedMotion::System,
             tray_hint_shown: false,
+            load_level: LoadLevel::Medium,
+            effects_paused: false,
+            pause_on_fullscreen: true,
+            pause_on_battery_saver: true,
+            never_pause_apps: Vec::new(),
+            always_pause_apps: Vec::new(),
+            pause_hotkey_enabled: true,
+            ui_hardware_acceleration: false,
+        }
+    }
+}
+
+impl Settings {
+    /// Pause rules for the governor derived from these settings.
+    pub fn pause_rules(&self) -> PauseRules {
+        PauseRules {
+            manual_pause: self.effects_paused,
+            pause_on_fullscreen: self.pause_on_fullscreen,
+            pause_on_battery_saver: self.pause_on_battery_saver,
+            never_pause_apps: self.never_pause_apps.clone(),
+            always_pause_apps: self.always_pause_apps.clone(),
+        }
+    }
+
+    /// Cleans user-entered lists: normalized names, valid entries only, no duplicates.
+    pub fn sanitize(&mut self) {
+        for list in [&mut self.never_pause_apps, &mut self.always_pause_apps] {
+            let mut clean: Vec<String> = Vec::new();
+            for name in list.iter() {
+                let n = normalize_process_name(name);
+                if is_valid_process_name(&n) && !clean.contains(&n) {
+                    clean.push(n);
+                }
+            }
+            *list = clean;
         }
     }
 }
@@ -292,6 +346,39 @@ mod tests {
         let out = store.load().unwrap();
         assert_eq!(out.settings.language, Language::En);
         assert!(out.reset_fields.is_empty());
+    }
+
+    #[test]
+    fn slice1_file_gets_governor_defaults() {
+        let (_dir, store) = store();
+        fs::write(
+            store.path(),
+            r#"{"schemaVersion":1,"language":"en","closeToTray":false}"#,
+        )
+        .unwrap();
+        let s = store.load().unwrap().settings;
+        assert_eq!(s.language, Language::En);
+        assert_eq!(s.load_level, LoadLevel::Medium);
+        assert!(s.pause_on_fullscreen && s.pause_on_battery_saver && s.pause_hotkey_enabled);
+        assert!(!s.effects_paused);
+        assert!(!s.ui_hardware_acceleration);
+    }
+
+    #[test]
+    fn sanitize_normalizes_and_dedupes_app_lists() {
+        let mut s = Settings {
+            never_pause_apps: vec![
+                "Chrome.exe".into(),
+                "chrome.exe".into(),
+                "  vlc.EXE ".into(),
+                "notepad".into(),
+            ],
+            always_pause_apps: vec!["C:\\x\\obs64.exe".into()],
+            ..Settings::default()
+        };
+        s.sanitize();
+        assert_eq!(s.never_pause_apps, vec!["chrome.exe", "vlc.exe"]);
+        assert_eq!(s.always_pause_apps, vec!["obs64.exe"]);
     }
 
     #[test]

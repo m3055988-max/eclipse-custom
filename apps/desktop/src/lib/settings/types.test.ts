@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { shouldReduceMotion } from './types';
+import { dictionaries, lookup } from '../i18n/translate';
+import {
+  LOAD_LEVELS,
+  LOAD_LEVEL_INFO,
+  normalizeAppName,
+  pauseReasonText,
+  shouldReduceMotion,
+  type PauseReason,
+} from './types';
 
 describe('shouldReduceMotion', () => {
   it('forces the value when set explicitly', () => {
@@ -10,5 +18,53 @@ describe('shouldReduceMotion', () => {
   it('follows the OS in system mode', () => {
     expect(shouldReduceMotion('system', true)).toBe(true);
     expect(shouldReduceMotion('system', false)).toBe(false);
+  });
+});
+
+describe('pauseReasonText', () => {
+  const reasons: PauseReason[] = [
+    { kind: 'manual' },
+    { kind: 'sessionLocked' },
+    { kind: 'displayOff' },
+    { kind: 'fullscreen', process: null },
+    { kind: 'fullscreen', process: 'game.exe' },
+    { kind: 'app', process: 'obs64.exe' },
+    { kind: 'batterySaver' },
+  ];
+
+  it('maps every reason to an existing translation', () => {
+    for (const reason of reasons) {
+      const { key } = pauseReasonText(reason);
+      expect(lookup(dictionaries.ru, key), key).toBeTypeOf('string');
+      expect(lookup(dictionaries.en, key), key).toBeTypeOf('string');
+    }
+  });
+
+  it('names the app when known', () => {
+    expect(pauseReasonText({ kind: 'fullscreen', process: 'game.exe' })).toEqual({
+      key: 'governor.reason.fullscreenApp',
+      params: { app: 'game.exe' },
+    });
+  });
+});
+
+describe('normalizeAppName', () => {
+  it('accepts executables and normalizes them', () => {
+    expect(normalizeAppName('  Game.EXE ')).toBe('game.exe');
+    expect(normalizeAppName('C:\\Games\\Game.exe')).toBe('game.exe');
+  });
+
+  it('rejects non-executables and junk', () => {
+    expect(normalizeAppName('game')).toBeNull();
+    expect(normalizeAppName('.exe')).toBeNull();
+    expect(normalizeAppName('ga*me.exe')).toBeNull();
+    expect(normalizeAppName('')).toBeNull();
+  });
+});
+
+describe('load levels', () => {
+  it('match the Rust table', () => {
+    expect(LOAD_LEVELS.map((l) => LOAD_LEVEL_INFO[l].fps)).toEqual([15, 24, 30, 45, 60]);
+    expect(LOAD_LEVELS.map((l) => LOAD_LEVEL_INFO[l].density)).toEqual([25, 50, 75, 100, 100]);
   });
 });

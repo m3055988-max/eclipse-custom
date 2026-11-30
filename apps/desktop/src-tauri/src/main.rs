@@ -2,6 +2,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod governor;
+mod hotkey;
 mod i18n;
 mod state;
 mod tray;
@@ -26,6 +28,7 @@ fn main() {
             Some(vec![MINIMIZED_ARG]),
         ))
         .plugin(tauri_plugin_notification::init())
+        .plugin(hotkey::plugin())
         .setup(|app| {
             let data_dir = app.path().data_dir()?.join("EclipseCustom");
             let store = SettingsStore::new(&data_dir);
@@ -41,12 +44,23 @@ fn main() {
             }
 
             let mut settings = outcome.settings;
+            settings.sanitize();
             // The registry is the source of truth for autostart.
             settings.autostart = app.autolaunch().is_enabled().unwrap_or(false);
-            let lang = settings.language;
+            let (lang, paused, hotkey_enabled) = (
+                settings.language,
+                settings.effects_paused,
+                settings.pause_hotkey_enabled,
+            );
+            window::init_ui_acceleration(settings.ui_hardware_acceleration);
             app.manage(AppState::new(store, settings));
+            app.manage(governor::Governor::new());
 
-            tray::create(app.handle(), lang)?;
+            tray::create(app.handle(), lang, paused)?;
+            hotkey::apply(app.handle(), hotkey_enabled);
+
+            let handle = app.handle().clone();
+            ec_win::spawn_system_watcher(move |signals| governor::on_signals(&handle, signals));
 
             let start_minimized = std::env::args().any(|a| a == MINIMIZED_ARG);
             if !start_minimized {
@@ -59,6 +73,9 @@ fn main() {
             commands::update_settings,
             commands::set_autostart,
             commands::app_info,
+            commands::get_governor_status,
+            commands::set_effects_paused,
+            commands::list_window_processes,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build Tauri application");

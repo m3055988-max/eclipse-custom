@@ -6,6 +6,8 @@ use ec_core::settings::Language;
 #[derive(Debug, Clone, Copy)]
 pub enum Key {
     Open,
+    Pause,
+    Resume,
     Quit,
     HintTitle,
     HintBody,
@@ -14,6 +16,10 @@ pub enum Key {
 pub fn tr(lang: Language, key: Key) -> &'static str {
     match (lang, key) {
         (Language::Ru, Key::Open) => "Открыть Eclipse Custom",
+        (Language::Ru, Key::Pause) => "Приостановить эффекты",
+        (Language::Ru, Key::Resume) => "Возобновить эффекты",
+        (Language::En, Key::Pause) => "Pause effects",
+        (Language::En, Key::Resume) => "Resume effects",
         (Language::Ru, Key::Quit) => "Выход",
         (Language::Ru, Key::HintTitle) => "Eclipse Custom работает в трее",
         (Language::Ru, Key::HintBody) => {
