@@ -971,6 +971,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ec-discord"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "serde_json",
+]
+
+[[package]]
 name = "ec-overlay"
 version = "0.1.0"
 dependencies = [
@@ -994,6 +1002,7 @@ name = "eclipse-custom"
 version = "0.1.0"
 dependencies = [
  "ec-core",
+ "ec-discord",
  "ec-overlay",
  "ec-win",
  "log",
