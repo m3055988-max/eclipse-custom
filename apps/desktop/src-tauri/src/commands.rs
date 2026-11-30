@@ -1,5 +1,6 @@
 use crate::autostart;
 use crate::cursors;
+use crate::discord;
 use crate::governor::{self, Governor, GovernorStatus};
 use crate::hotkey;
 use crate::maintenance;
@@ -8,6 +9,7 @@ use crate::session::Session;
 use crate::state::AppState;
 use crate::tray;
 use ec_core::platform::{support, Feature, Support};
+use ec_core::presence::{activity, validate, FieldError, Preset};
 use ec_core::session::{Module, StartupVerdict};
 use ec_core::settings::{Settings, SCHEMA_VERSION};
 use serde::Serialize;
@@ -31,7 +33,7 @@ pub fn update_settings(
     mut settings: Settings,
 ) -> Result<Settings, String> {
     settings.sanitize();
-    let (language_changed, hotkey_changed, seasonal_changed) = {
+    let (language_changed, hotkey_changed, seasonal_changed, discord_changed) = {
         let mut current = state.settings();
         // Never downgrade a file written by a newer version; keep its
         // unknown fields (the UI doesn't know them either).
@@ -49,6 +51,7 @@ pub fn update_settings(
             current.seasonal_cursors != settings.seasonal_cursors
                 || current.season_cursor_sets != settings.season_cursor_sets
                 || current.season_choice != settings.season_choice,
+            current.discord != settings.discord,
         );
         *current = settings.clone();
         changes
@@ -58,8 +61,11 @@ pub fn update_settings(
         let app = app.clone();
         std::thread::spawn(move || cursors::sync_seasonal(&app));
     }
-    if language_changed {
+    if language_changed || discord_changed {
         tray::refresh_menu(&app, settings.language, settings.effects_paused);
+    }
+    if discord_changed {
+        hotkey::apply_discord(&app, settings.discord.hotkey_enabled);
     }
     if hotkey_changed {
         hotkey::apply(&app, settings.pause_hotkey_enabled);
@@ -68,6 +74,7 @@ pub fn update_settings(
     // Effect parameters (season, wind, …) don't change the governor status,
     // so the overlay is synced explicitly.
     overlay::sync(&app);
+    discord::sync(&app);
     Ok(settings)
 }
 
@@ -139,6 +146,28 @@ pub async fn export_diagnostics(app: AppHandle, path: String) -> Result<(), Stri
 #[tauri::command]
 pub fn get_resource_usage(app: AppHandle) -> maintenance::Usage {
     app.state::<maintenance::UsageMeter>().sample()
+}
+
+#[tauri::command]
+pub fn get_discord_status(app: AppHandle) -> discord::UiStatus {
+    discord::ui_status(&app)
+}
+
+/// Field problems of a preset (the UI shows them next to the fields).
+#[tauri::command]
+pub fn validate_preset(preset: Preset) -> Vec<FieldError> {
+    validate(&preset)
+}
+
+/// The activity a preset would send right now, for the live preview.
+#[tauri::command]
+pub async fn preview_activity(app: AppHandle, preset: Preset) -> serde_json::Value {
+    let settings = app.state::<AppState>().snapshot();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    activity(&preset, &discord::vars(&app, &settings), now, now)
 }
 
 #[tauri::command]

@@ -18,6 +18,7 @@ tauri-build = { version = "2", features = [] }
 ec-core = { path = "../../../crates/ec-core" }
 ec-win = { path = "../../../crates/ec-win" }
 ec-overlay = { path = "../../../crates/ec-overlay" }
+ec-discord = { path = "../../../crates/ec-discord" }
 log.workspace = true
 serde.workspace = true
 serde_json.workspace = true
