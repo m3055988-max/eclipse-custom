@@ -127,3 +127,18 @@ GovernorStatus (работают/пауза)  ─────┴─▶ overlay::
 - **Миграции настроек** (`ec-core::settings`): `SCHEMA_VERSION` + `MIGRATIONS: &[(u32, fn)]`; `migrate()` применяет недостающие шаги по порядку и возвращает `{from, to}`; неизвестные поля — `Settings::extra` (`#[serde(flatten)]`), их и версию схемы не перезаписывает и `update_settings`. Тест проверяет, что шаги идут подряд и заканчиваются на `SCHEMA_VERSION`.
 - **Карантин модулей** (`ec-core::session::Module`): `set_active()` пишется в `session.json` до запуска рискованного кода; на старте после сбоя активные модули получают +1, на 2 — карантин; `release()` снимает. Оверлей выключается при карантине в `overlay::sync`. Команды `release_module`, `get_startup_info` (поля `quarantined`, `newlyQuarantined`).
 - **Версии Windows** (`ec-core::platform`, `ec_win::os_build`): `support(feature, build)` → `supported` / `unverified` / `tooOld`; команда `get_platform_info`.
+
+## Discord Rich Presence (E2)
+
+```
+settings.discord ─┐   ec-win: idle_seconds, local_weekday_minute
+governor (игра) ──┼─▶ discord::sync ─▶ presence::decide ─▶ presence::activity(JSON)
+переменные ───────┘                                   │
+ ({season} {effects} {cursors} {season_image})        ▼
+                                  ec-discord::PresenceClient (поток) ─▶ \.\pipe\discord-ipc-0..9
+```
+
+- **Модель** (`ec-core::presence`): пресет (тип, две строки, картинки, таймер, группа, ≤ 2 https-кнопки), `validate()` → ошибки по полям, `render()` переменных, `activity()` → JSON для `SET_ACTIVITY` (пустые поля опускаются, ≤ 128 символов), расписание с правилами через полночь, `decide()` (ADR-0058).
+- **Протокол** (`ec-discord::protocol`): кадр `[op u32 LE][len u32 LE][JSON]`, handshake `{v:1, client_id}`, `SET_ACTIVITY` с `pid` и `nonce`, ping; тесты на фейковом канале.
+- **Сервис** (`src-tauri/src/discord.rs`): `DiscordService` в состоянии приложения, событие `discord-status` → UI, модуль `Module::Discord` в карантине сбоев, очистка статуса при выходе и «Сбросить всё».
+- **Application ID**: встроенный `BUILTIN_APP_ID` или свой из настроек (17–20 цифр). Без ID статус «нужен Application ID», подключения нет.
