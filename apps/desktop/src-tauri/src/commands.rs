@@ -1,3 +1,4 @@
+use crate::cursors;
 use crate::governor::{self, Governor, GovernorStatus};
 use crate::hotkey;
 use crate::overlay;
@@ -17,7 +18,8 @@ pub fn get_settings(state: State<'_, AppState>) -> Settings {
 ///
 /// Fields owned by the backend are kept from the current state, never taken
 /// from the UI: `schemaVersion`, `autostart` (registry), `effectsPaused`
-/// (tray/hotkey may change it concurrently) and `trayHintShown`.
+/// (tray/hotkey may change it concurrently), `trayHintShown`, and the applied
+/// `cursorSet` / `cursorSize` (changed only by the cursor commands).
 #[tauri::command]
 pub fn update_settings(
     app: AppHandle,
@@ -25,20 +27,30 @@ pub fn update_settings(
     mut settings: Settings,
 ) -> Result<Settings, String> {
     settings.sanitize();
-    let (language_changed, hotkey_changed) = {
+    let (language_changed, hotkey_changed, seasonal_changed) = {
         let mut current = state.settings();
         settings.schema_version = SCHEMA_VERSION;
         settings.autostart = current.autostart;
         settings.effects_paused = current.effects_paused;
         settings.tray_hint_shown = current.tray_hint_shown;
+        settings.cursor_set = current.cursor_set.clone();
+        settings.cursor_size = current.cursor_size;
         state.store.save(&settings).map_err(|e| e.to_string())?;
         let changes = (
             current.language != settings.language,
             current.pause_hotkey_enabled != settings.pause_hotkey_enabled,
+            current.seasonal_cursors != settings.seasonal_cursors
+                || current.season_cursor_sets != settings.season_cursor_sets
+                || current.season_choice != settings.season_choice,
         );
         *current = settings.clone();
         changes
     };
+    if seasonal_changed {
+        // Applying touches the registry and broadcasts; keep it off this thread.
+        let app = app.clone();
+        std::thread::spawn(move || cursors::sync_seasonal(&app));
+    }
     if language_changed {
         tray::refresh_menu(&app, settings.language, settings.effects_paused);
     }
@@ -50,6 +62,34 @@ pub fn update_settings(
     // so the overlay is synced explicitly.
     overlay::sync(&app);
     Ok(settings)
+}
+
+#[tauri::command]
+pub async fn list_cursor_sets(app: AppHandle) -> Result<Vec<cursors::CursorSetInfo>, String> {
+    cursors::list(&app)
+}
+
+#[tauri::command]
+pub async fn apply_cursor_set(app: AppHandle, id: String) -> Result<Settings, String> {
+    cursors::apply(&app, &id)
+}
+
+#[tauri::command]
+pub async fn set_cursor_size(app: AppHandle, step: u32) -> Result<Settings, String> {
+    cursors::set_size(&app, step)
+}
+
+#[tauri::command]
+pub async fn restore_cursors(app: AppHandle) -> Result<Settings, String> {
+    cursors::restore(&app)
+}
+
+#[tauri::command]
+pub async fn import_cursor_set(
+    app: AppHandle,
+    folder: String,
+) -> Result<cursors::CursorSetInfo, String> {
+    cursors::import(&app, std::path::Path::new(&folder))
 }
 
 #[tauri::command]

@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod cursors;
 mod governor;
 mod hotkey;
 mod i18n;
@@ -10,6 +11,7 @@ mod state;
 mod tray;
 mod window;
 
+use ec_core::journal::JournalStore;
 use ec_core::settings::SettingsStore;
 use state::AppState;
 use tauri::{Manager, RunEvent};
@@ -29,6 +31,7 @@ fn main() {
             Some(vec![MINIMIZED_ARG]),
         ))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(hotkey::plugin())
         .setup(|app| {
             let data_dir = app.path().data_dir()?.join("EclipseCustom");
@@ -46,15 +49,28 @@ fn main() {
 
             let mut settings = outcome.settings;
             settings.sanitize();
-            // The registry is the source of truth for autostart.
+            // The registry is the source of truth for autostart and pointer size.
             settings.autostart = app.autolaunch().is_enabled().unwrap_or(false);
+            settings.cursor_size = cursors::current_size_step();
             let (lang, paused, hotkey_enabled) = (
                 settings.language,
                 settings.effects_paused,
                 settings.pause_hotkey_enabled,
             );
             window::init_ui_acceleration(settings.ui_hardware_acceleration);
-            app.manage(AppState::new(store, settings));
+
+            let journal_store = JournalStore::new(&data_dir);
+            let journal = journal_store.load().unwrap_or_else(|e| {
+                // Keep the unreadable file for manual recovery; never overwrite it.
+                let aside = journal_store.path().with_extension("corrupt.json");
+                let _ = std::fs::rename(journal_store.path(), &aside);
+                eprintln!(
+                    "state journal unreadable ({e}), moved to {}",
+                    aside.display()
+                );
+                Default::default()
+            });
+            app.manage(AppState::new(store, settings, journal_store, journal));
             app.manage(governor::Governor::new());
             app.manage(overlay::OverlayService::spawn());
 
@@ -63,6 +79,7 @@ fn main() {
 
             let handle = app.handle().clone();
             ec_win::spawn_system_watcher(move |signals| governor::on_signals(&handle, signals));
+            cursors::spawn_seasonal_watch(app.handle().clone());
 
             let start_minimized = std::env::args().any(|a| a == MINIMIZED_ARG);
             if !start_minimized {
@@ -78,6 +95,11 @@ fn main() {
             commands::get_governor_status,
             commands::set_effects_paused,
             commands::list_window_processes,
+            commands::list_cursor_sets,
+            commands::apply_cursor_set,
+            commands::set_cursor_size,
+            commands::restore_cursors,
+            commands::import_cursor_set,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build Tauri application");

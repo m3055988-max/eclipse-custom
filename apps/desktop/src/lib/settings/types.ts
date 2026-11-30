@@ -28,7 +28,43 @@ export interface Settings {
   effectSize: number;
   snowAccumulation: boolean;
   effectsSoftwareRendering: boolean;
+  cursorSet: string | null;
+  cursorSize: number;
+  cursorTrail: TrailStyle;
+  seasonalCursors: boolean;
+  seasonCursorSets: Record<Season, string>;
 }
+
+export type TrailStyle = 'none' | 'season' | 'sparks' | 'rainbow' | 'stars';
+export const TRAIL_STYLES: readonly TrailStyle[] = ['none', 'season', 'sparks', 'rainbow', 'stars'];
+
+export type CursorCategory =
+  'simple' | 'macLike' | 'retro' | 'pixel' | 'neon' | 'glass' | 'cute' | 'animated';
+export const CURSOR_CATEGORIES: readonly CursorCategory[] = [
+  'simple',
+  'macLike',
+  'retro',
+  'pixel',
+  'neon',
+  'glass',
+  'cute',
+  'animated',
+];
+
+/** Mirrors `cursors::CursorSetInfo` from the desktop app. */
+export interface CursorSetInfo {
+  id: string;
+  name: { ru: string; en: string };
+  categories: CursorCategory[];
+  builtin: boolean;
+}
+
+/** Pointer size in pixels for a Windows size step 1–15 (same as Rust). */
+export function cursorPixels(step: number): number {
+  return 32 + (Math.min(15, Math.max(1, step)) - 1) * 16;
+}
+
+export const SEASONS: readonly Season[] = ['winter', 'spring', 'summer', 'autumn'];
 
 export type Season = 'winter' | 'spring' | 'summer' | 'autumn';
 export type SeasonChoice = 'auto' | Season;
@@ -105,7 +141,32 @@ export const DEFAULT_SETTINGS: Settings = {
   effectSize: 100,
   snowAccumulation: true,
   effectsSoftwareRendering: false,
+  cursorSet: null,
+  cursorSize: 1,
+  cursorTrail: 'none',
+  seasonalCursors: false,
+  seasonCursorSets: { winter: 'snow', spring: 'glass', summer: 'eclipse', autumn: 'eclipse' },
 };
+
+/** Built-in sets for the browser preview (the app reads real manifests). */
+export const PREVIEW_CURSOR_SETS: CursorSetInfo[] = [
+  { id: 'eclipse', name: { ru: 'Затмение', en: 'Eclipse' }, categories: ['simple'], builtin: true },
+  {
+    id: 'snow',
+    name: { ru: 'Снег', en: 'Snow' },
+    categories: ['simple', 'macLike'],
+    builtin: true,
+  },
+  { id: 'minimal', name: { ru: 'Минимал', en: 'Minimal' }, categories: ['simple'], builtin: true },
+  { id: 'glass', name: { ru: 'Стекло', en: 'Glass' }, categories: ['glass'], builtin: true },
+  { id: 'neon', name: { ru: 'Неон', en: 'Neon' }, categories: ['neon'], builtin: true },
+  {
+    id: 'pixel',
+    name: { ru: 'Пиксель', en: 'Pixel' },
+    categories: ['pixel', 'retro'],
+    builtin: true,
+  },
+];
 
 /** Effect tuning fields restored by "Reset" on the Effects page. */
 export const EFFECT_DEFAULTS = {

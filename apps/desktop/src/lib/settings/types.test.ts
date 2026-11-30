@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { dictionaries, lookup } from '../i18n/translate';
 import {
+  CURSOR_CATEGORIES,
+  cursorPixels,
+  TRAIL_STYLES,
   LOAD_LEVELS,
   LOAD_LEVEL_INFO,
   normalizeAppName,
@@ -92,6 +95,24 @@ describe('seasons', () => {
   it('every season choice has a translation', () => {
     for (const choice of SEASON_CHOICES) {
       expect(lookup(dictionaries.ru, `effects.seasons.${choice}`), choice).toBeTypeOf('string');
+    }
+  });
+});
+
+describe('cursors', () => {
+  it('pixel sizes match Windows steps', () => {
+    expect(cursorPixels(1)).toBe(32);
+    expect(cursorPixels(2)).toBe(48);
+    expect(cursorPixels(15)).toBe(256);
+    expect(cursorPixels(0)).toBe(32);
+  });
+
+  it('every category and trail style has a translation', () => {
+    for (const c of CURSOR_CATEGORIES) {
+      expect(lookup(dictionaries.en, `cursors.categories.${c}`), c).toBeTypeOf('string');
+    }
+    for (const s of TRAIL_STYLES) {
+      expect(lookup(dictionaries.ru, `cursors.trails.${s}`), s).toBeTypeOf('string');
     }
   });
 });

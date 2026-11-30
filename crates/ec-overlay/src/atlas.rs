@@ -143,6 +143,23 @@ pub fn build(ctx: &ID2D1DeviceContext3, factory: &ID2D1Factory1) -> Result<ID2D1
         )?;
         ctx.FillEllipse(&ellipse(C, C, C - 2.0, C - 2.0), &glow);
 
+        // Star (trail): five points, white core fading to warm gold; the
+        // trail tints it per particle.
+        ctx.SetTransform(&cell(Sprite::Star));
+        let star = star_shape(factory)?;
+        let star_brush = radial(
+            ctx,
+            C,
+            C,
+            C - 4.0,
+            &[
+                (0.0, rgba(1.0, 1.0, 1.0, 1.0)),
+                (0.5, rgba(1.0, 0.95, 0.8, 1.0)),
+                (1.0, rgba(1.0, 0.85, 0.5, 0.9)),
+            ],
+        )?;
+        ctx.FillGeometry(&star, &star_brush, None::<&ID2D1Brush>);
+
         // Pile: white with a soft top edge, stretched into columns.
         ctx.SetTransform(&cell(Sprite::Pile));
         let stops = gradient(
@@ -263,6 +280,26 @@ unsafe fn teardrop(factory: &ID2D1Factory1) -> Result<ID2D1PathGeometry1> {
             seg(52.0, 20.0, 48.0, 46.0, 32.0, 58.0),
             seg(16.0, 46.0, 12.0, 20.0, 32.0, 8.0),
         )
+    }
+}
+
+unsafe fn star_shape(factory: &ID2D1Factory1) -> Result<ID2D1PathGeometry1> {
+    unsafe {
+        let geometry = factory.CreatePathGeometry()?;
+        let sink = geometry.Open()?;
+        let (outer, inner) = (28.0_f32, 11.5_f32);
+        let point = |i: usize| {
+            let r = if i % 2 == 0 { outer } else { inner };
+            let a = -std::f32::consts::FRAC_PI_2 + i as f32 * std::f32::consts::PI / 5.0;
+            v(C + r * a.cos(), C + 2.0 + r * a.sin())
+        };
+        sink.BeginFigure(point(0), D2D1_FIGURE_BEGIN_FILLED);
+        for i in 1..10 {
+            sink.AddLine(point(i));
+        }
+        sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+        sink.Close()?;
+        Ok(geometry)
     }
 }
 

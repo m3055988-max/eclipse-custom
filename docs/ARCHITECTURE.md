@@ -102,3 +102,13 @@ GovernorStatus (работают/пауза)  ─────┴─▶ overlay::
   - ошибка рендера (потеря устройства) → все ресурсы пересоздаются;
   - **пауза или выключение** → окна и GPU-ресурсы уничтожаются, поток блокируется на канале; симуляция сохраняется.
 - Ручная проверка без приложения: `cargo run -p ec-overlay --example demo --release -- winter 10` (`EC_OVERLAY_SOFTWARE=1` — WARP).
+
+## Курсоры (срез 4)
+
+- **Модель** (`ec-core::cursors`): 17 ролей схемы Windows (`Arrow`, `Hand`, `IBeam`, `Wait`…), `manifest.json` набора (id-slug, имя RU/EN, категории, лицензия, роль → файл) с проверкой: только известные роли, только имена файлов `.cur/.ani` без путей, обязателен `Arrow`. Разбор `install.inf` (`[Strings]`, ключи `pointer`, `link`, `busy`…, включая историческое `unavailiable`).
+- **Журнал** (`ec-core::journal`, `%APPDATA%\EclipseCustom\backups\journal.json`): см. ADR-0035. Область `cursors` = 19 значений схемы + `CursorBaseSize` + `Accessibility\CursorSize`.
+- **Реестр** (`ec-win::cursors`): чтение/запись/удаление значений HKCU (`REG_SZ`, `REG_EXPAND_SZ`, `REG_DWORD`), `SPI_SETCURSORS`.
+- **Сервис** (`src-tauri/src/cursors.rs`): встроенные наборы — ресурсы приложения `cursors/` (из `content/cursors`), установленные и импортированные — `%LOCALAPPDATA%\EclipseCustom\cursors`. Команды `list_cursor_sets`, `apply_cursor_set`, `set_cursor_size`, `restore_cursors`, `import_cursor_set` — асинхронные (рассылка `SPI_SETCURSORS` может ждать чужие окна). Порядок применения: журнал → сохранить журнал → реестр → `SPI_SETCURSORS` → настройки.
+- **Сезонная смена**: поток проверяет каждые 10 минут и после изменения настроек; сезон — тот же, что у «Эффектов».
+- **След** (`ec-core::trail` + оверлей): частицы рождаются вдоль пути курсора (шаг 9 px, ≤ 8 за кадр, ≤ 300 всего, скачок > 400 px игнорируется), живут 0,35–0,9 с; позиция — `GetCursorPos` в физических пикселях; у частиц есть цветовой оттенок (радуга, искры, звёзды).
+- **Генерация наборов**: `cargo run -p cursor-gen --release` перезаписывает `content/cursors/*` и превью `apps/desktop/public/cursors/*.png`. Тест в `ec-win` загружает каждый курсор через `LoadImageW` в 32 и 64 px.

@@ -4,7 +4,9 @@ import { t } from '../i18n/i18n.svelte';
 import {
   DEFAULT_SETTINGS,
   LOAD_LEVEL_INFO,
+  PREVIEW_CURSOR_SETS,
   type AppInfo,
+  type CursorSetInfo,
   type GovernorStatus,
   type Settings,
 } from './types';
@@ -87,6 +89,65 @@ class SettingsState {
       this.error = null;
     } catch (e) {
       this.error = t('errors.saveFailed', { reason: String(e) });
+    }
+  }
+
+  /** Runs a backend command that returns updated settings; reports errors. */
+  private async settingsCommand(
+    command: string,
+    args: Record<string, unknown>,
+    preview: Partial<Settings>,
+    errorKey = 'errors.cursorFailed',
+  ): Promise<boolean> {
+    if (!isTauri()) {
+      this.value = { ...this.value, ...preview };
+      return true;
+    }
+    try {
+      this.value = await invoke<Settings>(command, args);
+      this.error = null;
+      return true;
+    } catch (e) {
+      this.error = t(errorKey, { reason: String(e) });
+      return false;
+    }
+  }
+
+  async listCursorSets(): Promise<CursorSetInfo[]> {
+    if (!isTauri()) return PREVIEW_CURSOR_SETS;
+    try {
+      return await invoke<CursorSetInfo[]>('list_cursor_sets');
+    } catch (e) {
+      this.error = t('errors.cursorFailed', { reason: String(e) });
+      return [];
+    }
+  }
+
+  applyCursorSet(id: string): Promise<boolean> {
+    return this.settingsCommand('apply_cursor_set', { id }, { cursorSet: id });
+  }
+
+  setCursorSize(step: number): Promise<boolean> {
+    return this.settingsCommand('set_cursor_size', { step }, { cursorSize: step });
+  }
+
+  restoreCursors(): Promise<boolean> {
+    return this.settingsCommand('restore_cursors', {}, { cursorSet: null, cursorSize: 1 });
+  }
+
+  /** Asks for a folder and imports it; returns the new set or null. */
+  async importCursorSet(): Promise<CursorSetInfo | null> {
+    if (!isTauri()) return null;
+    const { open } = await import('@tauri-apps/plugin-dialog');
+    const folder = await open({ directory: true, title: t('cursors.importTitle') });
+    if (typeof folder !== 'string') return null;
+    try {
+      const set = await invoke<CursorSetInfo>('import_cursor_set', { folder });
+      this.error = null;
+      return set;
+    } catch (e) {
+      this.error = t('errors.importFailed', { reason: String(e) });
+      return null;
     }
   }
 

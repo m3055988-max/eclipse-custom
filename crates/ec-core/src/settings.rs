@@ -5,8 +5,9 @@
 //! that is not valid JSON at all is moved aside (never deleted) before defaults
 //! are used. Saving is atomic: write to a temp file, flush, then rename.
 
+use crate::cursors::is_valid_set_id;
 use crate::governor::{is_valid_process_name, normalize_process_name, LoadLevel, PauseRules};
-use crate::seasons::SeasonChoice;
+use crate::seasons::{Season, SeasonChoice};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::fs;
@@ -82,6 +83,74 @@ pub struct Settings {
     pub snow_accumulation: bool,
     /// Render effects on the CPU (WARP) instead of the GPU.
     pub effects_software_rendering: bool,
+
+    // Cursors (slice 4).
+    /// Applied cursor set id; `None` = Windows scheme untouched or restored.
+    /// Owned by the backend (changed only by applying or restoring).
+    pub cursor_set: Option<String>,
+    /// Pointer size step 1–15 as in Windows settings (32 px + 16 px per step).
+    /// Owned by the backend; mirrors the registry.
+    pub cursor_size: u32,
+    pub cursor_trail: TrailStyle,
+    /// Switch the cursor set when the season changes.
+    pub seasonal_cursors: bool,
+    pub season_cursor_sets: SeasonCursorSets,
+}
+
+/// Cursor trail styles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TrailStyle {
+    #[default]
+    None,
+    Season,
+    Sparks,
+    Rainbow,
+    Stars,
+}
+
+/// Cursor set id per season for seasonal switching.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SeasonCursorSets {
+    pub winter: String,
+    pub spring: String,
+    pub summer: String,
+    pub autumn: String,
+}
+
+impl Default for SeasonCursorSets {
+    fn default() -> Self {
+        Self {
+            winter: "snow".into(),
+            spring: "glass".into(),
+            summer: "eclipse".into(),
+            autumn: "eclipse".into(),
+        }
+    }
+}
+
+impl SeasonCursorSets {
+    pub fn for_season(&self, season: Season) -> &str {
+        match season {
+            Season::Winter => &self.winter,
+            Season::Spring => &self.spring,
+            Season::Summer => &self.summer,
+            Season::Autumn => &self.autumn,
+        }
+    }
+}
+
+pub const CURSOR_SIZE_RANGE: (u32, u32) = (1, 15);
+
+/// Windows `CursorBaseSize` in pixels for a size step (1 → 32, 15 → 256).
+pub fn cursor_base_size(step: u32) -> u32 {
+    32 + (step.clamp(CURSOR_SIZE_RANGE.0, CURSOR_SIZE_RANGE.1) - 1) * 16
+}
+
+/// Size step for a `CursorBaseSize` in pixels (nearest step).
+pub fn cursor_size_step(base_size: u32) -> u32 {
+    ((base_size.saturating_sub(32) + 8) / 16 + 1).clamp(CURSOR_SIZE_RANGE.0, CURSOR_SIZE_RANGE.1)
 }
 
 pub const EFFECT_DENSITY_RANGE: (u32, u32) = (10, 200);
@@ -114,6 +183,11 @@ impl Default for Settings {
             effect_size: 100,
             snow_accumulation: true,
             effects_software_rendering: false,
+            cursor_set: None,
+            cursor_size: 1,
+            cursor_trail: TrailStyle::None,
+            seasonal_cursors: false,
+            season_cursor_sets: SeasonCursorSets::default(),
         }
     }
 }
@@ -133,6 +207,27 @@ impl Settings {
     /// Cleans user input: clamps effect sliders, normalizes app lists
     /// (valid entries only, no duplicates).
     pub fn sanitize(&mut self) {
+        self.cursor_size = self
+            .cursor_size
+            .clamp(CURSOR_SIZE_RANGE.0, CURSOR_SIZE_RANGE.1);
+        if self
+            .cursor_set
+            .as_deref()
+            .is_some_and(|id| !is_valid_set_id(id))
+        {
+            self.cursor_set = None;
+        }
+        let defaults = SeasonCursorSets::default();
+        for (value, fallback) in [
+            (&mut self.season_cursor_sets.winter, defaults.winter),
+            (&mut self.season_cursor_sets.spring, defaults.spring),
+            (&mut self.season_cursor_sets.summer, defaults.summer),
+            (&mut self.season_cursor_sets.autumn, defaults.autumn),
+        ] {
+            if !is_valid_set_id(value) {
+                *value = fallback;
+            }
+        }
         self.effect_density = self
             .effect_density
             .clamp(EFFECT_DENSITY_RANGE.0, EFFECT_DENSITY_RANGE.1);
@@ -449,6 +544,43 @@ mod tests {
             ),
             (10, 200, -100, 50)
         );
+    }
+
+    #[test]
+    fn cursor_size_steps_match_windows() {
+        assert_eq!(cursor_base_size(1), 32);
+        assert_eq!(cursor_base_size(2), 48);
+        assert_eq!(cursor_base_size(15), 256);
+        assert_eq!(cursor_base_size(99), 256);
+        for step in 1..=15 {
+            assert_eq!(cursor_size_step(cursor_base_size(step)), step);
+        }
+        assert_eq!(cursor_size_step(0), 1);
+        assert_eq!(cursor_size_step(40), 2);
+        assert_eq!(cursor_size_step(1000), 15);
+    }
+
+    #[test]
+    fn cursor_settings_defaults_and_sanitizing() {
+        let d = Settings::default();
+        assert_eq!(d.cursor_set, None);
+        assert_eq!(d.cursor_trail, TrailStyle::None);
+        assert!(!d.seasonal_cursors);
+        assert_eq!(d.season_cursor_sets.for_season(Season::Winter), "snow");
+
+        let mut s = Settings {
+            cursor_size: 0,
+            cursor_set: Some("../evil".into()),
+            season_cursor_sets: SeasonCursorSets {
+                winter: "Bad Id".into(),
+                ..SeasonCursorSets::default()
+            },
+            ..Settings::default()
+        };
+        s.sanitize();
+        assert_eq!(s.cursor_size, 1);
+        assert_eq!(s.cursor_set, None);
+        assert_eq!(s.season_cursor_sets.winter, "snow");
     }
 
     #[test]

@@ -14,6 +14,7 @@ mod monitors;
 mod thread;
 
 use ec_core::seasons::SeasonChoice;
+use ec_core::settings::TrailStyle;
 use std::sync::mpsc::{channel, Sender};
 
 /// Everything the overlay needs to know; sent as a whole on every change.
@@ -34,11 +35,19 @@ pub struct OverlayConfig {
     pub accumulation: bool,
     /// Render on the CPU (WARP) instead of the GPU: far less memory, more CPU.
     pub software_rendering: bool,
+    /// Cursor trail; works even when seasonal effects are off.
+    pub trail: TrailStyle,
 }
 
 impl OverlayConfig {
+    /// Seasonal particles are shown.
+    fn seasonal_visible(&self) -> bool {
+        self.enabled && self.density > 0.0
+    }
+
+    /// Anything at all is shown (otherwise windows and GPU are released).
     fn visible(&self) -> bool {
-        self.enabled && self.running && self.density > 0.0
+        self.running && (self.seasonal_visible() || self.trail != TrailStyle::None)
     }
 }
 

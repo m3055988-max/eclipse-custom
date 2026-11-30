@@ -4,9 +4,13 @@ use crate::graphics::{Graphics, Surface};
 use crate::monitors::{self, MonitorRect};
 use crate::OverlayConfig;
 use ec_core::particles::{Bounds, Field, FieldParams};
+use ec_core::settings::TrailStyle;
+use ec_core::trail::{Trail, TrailKind};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant};
+use windows::Win32::Foundation::POINT;
 use windows::Win32::System::SystemInformation::GetLocalTime;
+use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, PeekMessageW, TranslateMessage, MSG, PM_REMOVE,
 };
@@ -19,7 +23,28 @@ const RETRY_DELAY: Duration = Duration::from_secs(5);
 struct Screen {
     rect: MonitorRect,
     field: Field,
+    trail: Trail,
     surface: Option<Surface>,
+    /// Something was drawn last frame (an empty frame must still be
+    /// presented once to clear it).
+    drew: bool,
+}
+
+fn trail_kind(style: TrailStyle, config: &OverlayConfig, month: u32) -> Option<TrailKind> {
+    match style {
+        TrailStyle::None => None,
+        TrailStyle::Season => Some(TrailKind::Season(config.season.resolve(month))),
+        TrailStyle::Sparks => Some(TrailKind::Sparks),
+        TrailStyle::Rainbow => Some(TrailKind::Rainbow),
+        TrailStyle::Stars => Some(TrailKind::Stars),
+    }
+}
+
+fn cursor_position() -> Option<(i32, i32)> {
+    let mut p = POINT::default();
+    // SAFETY: fills a plain struct; physical pixels (per-monitor DPI aware app).
+    unsafe { GetCursorPos(&mut p) }.ok()?;
+    Some((p.x, p.y))
 }
 
 fn bounds(rect: &MonitorRect) -> Bounds {
@@ -113,8 +138,10 @@ pub fn run(rx: Receiver<OverlayConfig>) {
                     .into_iter()
                     .map(|rect| Screen {
                         field: Field::new(bounds(&rect), field_params(&cfg, month), seed()),
+                        trail: Trail::new(seed()),
                         rect,
                         surface: None,
+                        drew: false,
                     })
                     .collect();
             }
@@ -156,6 +183,8 @@ pub fn run(rx: Receiver<OverlayConfig>) {
 
         let dt = now.duration_since(last_frame).as_secs_f32();
         last_frame = now;
+        let kind = trail_kind(cfg.trail, &cfg, month);
+        let cursor = kind.and(cursor_position());
         let mut failed = false;
         for s in &mut screens {
             if s.surface.is_none() {
@@ -168,9 +197,27 @@ pub fn run(rx: Receiver<OverlayConfig>) {
                     }
                 }
             }
-            s.field.step(dt);
+            let field = if cfg.seasonal_visible() {
+                s.field.step(dt);
+                Some(&s.field)
+            } else {
+                None
+            };
+            if let Some(kind) = kind {
+                let r = s.rect.monitor;
+                let local = cursor
+                    .filter(|&(x, y)| x >= r.left && x < r.right && y >= r.top && y < r.bottom)
+                    .map(|(x, y)| ((x - r.left) as f32, (y - r.top) as f32));
+                s.trail.step(dt, local, kind, cfg.size);
+            }
+            // Trail only, nothing moving: skip drawing (after one clearing frame).
+            let has_content = field.is_some() || !s.trail.is_empty();
+            if !has_content && !s.drew {
+                continue;
+            }
+            s.drew = has_content;
             if let Some(surface) = &s.surface {
-                if let Err(e) = g.render(surface, &s.field) {
+                if let Err(e) = g.render(surface, field, s.trail.particles()) {
                     // Device lost or removed: rebuild everything next frame.
                     eprintln!("overlay: render failed: {e}");
                     failed = true;

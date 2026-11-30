@@ -2,7 +2,7 @@
 
 use crate::atlas;
 use crate::monitors::MonitorRect;
-use ec_core::particles::{Field, Sprite, PILE_COLUMN};
+use ec_core::particles::{Field, Particle, Sprite, PILE_COLUMN};
 use std::sync::Once;
 use windows::core::{w, Interface, Result};
 use windows::Win32::Foundation::{COLORREF, HMODULE, HWND, LPARAM, LRESULT, WPARAM};
@@ -122,9 +122,14 @@ impl Graphics {
         }
     }
 
-    /// Draws one frame of `field` onto `surface` and presents it.
-    pub fn render(&mut self, surface: &Surface, field: &Field) -> Result<()> {
-        self.fill_sprites(field);
+    /// Draws one frame (seasonal field and/or cursor trail) and presents it.
+    pub fn render(
+        &mut self,
+        surface: &Surface,
+        field: Option<&Field>,
+        trail: &[Particle],
+    ) -> Result<()> {
+        self.fill_sprites(field, trail);
         // SAFETY: all resources belong to this device and thread.
         unsafe {
             self.ctx.SetTarget(&surface.target);
@@ -162,13 +167,14 @@ impl Graphics {
         }
     }
 
-    fn fill_sprites(&mut self, field: &Field) {
+    fn fill_sprites(&mut self, field: Option<&Field>, trail: &[Particle]) {
         self.dest.clear();
         self.src.clear();
         self.colors.clear();
         self.transforms.clear();
 
-        for p in field.particles() {
+        let particles = field.map(Field::particles).unwrap_or_default();
+        for p in particles.iter().chain(trail) {
             let half = p.size * 0.5;
             self.dest.push(D2D_RECT_F {
                 left: -half,
@@ -178,9 +184,9 @@ impl Graphics {
             });
             self.src.push(atlas::source_rect(p.sprite));
             self.colors.push(D2D1_COLOR_F {
-                r: 1.0,
-                g: 1.0,
-                b: 1.0,
+                r: p.tint[0],
+                g: p.tint[1],
+                b: p.tint[2],
                 a: p.opacity.clamp(0.0, 1.0),
             });
             // Row-vector convention: rotate around the origin, then move to (x, y).
@@ -195,6 +201,7 @@ impl Graphics {
             });
         }
 
+        let Some(field) = field else { return };
         let floor = field.bounds().floor;
         for (i, &h) in field.pile().heights().iter().enumerate() {
             if h < 0.5 {

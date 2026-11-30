@@ -17,10 +17,12 @@ pub enum Sprite {
     Firefly,
     /// Solid soft white used for the snow pile columns.
     Pile,
+    /// Five-pointed star (cursor trail).
+    Star,
 }
 
 impl Sprite {
-    pub const COUNT: usize = 8;
+    pub const COUNT: usize = 9;
 
     pub fn index(self) -> usize {
         self as usize
@@ -81,6 +83,8 @@ pub struct Particle {
     pub size: f32,
     pub opacity: f32,
     pub sprite: Sprite,
+    /// Colour multiplied with the sprite (white = unchanged).
+    pub tint: [f32; 3],
 }
 
 /// Width of one snow pile column in pixels.
@@ -339,6 +343,7 @@ impl Field {
             size: diameter * size * (0.5 + 0.5 * depth),
             opacity: opacity * (0.45 + 0.55 * depth),
             sprite,
+            tint: [1.0, 1.0, 1.0],
         };
         if season == Season::Summer {
             // Fireflies hover in the lower two thirds of the screen.

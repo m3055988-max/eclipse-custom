@@ -31,6 +31,7 @@ pub fn config(settings: &Settings, running: bool) -> OverlayConfig {
         size: percent(settings.effect_size),
         accumulation: settings.snow_accumulation,
         software_rendering: settings.effects_software_rendering,
+        trail: settings.cursor_trail,
     }
 }
 

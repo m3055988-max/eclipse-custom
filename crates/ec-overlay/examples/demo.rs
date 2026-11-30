@@ -29,6 +29,7 @@ fn main() {
         size: 1.0,
         accumulation: true,
         software_rendering: std::env::var("EC_OVERLAY_SOFTWARE").is_ok(),
+        trail: ec_core::settings::TrailStyle::Stars,
     });
     std::thread::sleep(std::time::Duration::from_secs(seconds));
 }

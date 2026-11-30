@@ -20,7 +20,9 @@
     "quickTitle": "Quick settings",
     "nextTitle": "Coming soon",
     "next": {
-      "cursors": "Cursor library, cursor trails, and seasonal switching"
+      "wallpapers": "Live wallpapers with an editor and timeline",
+      "dock": "A floating dock instead of the taskbar",
+      "newYear": "New Year mode: garlands and a countdown"
     }
   },
   "modules": {
@@ -33,10 +35,6 @@
     "wallpapers": {
       "title": "Live wallpapers",
       "description": "An animated wallpaper editor: layers, text, particles, widgets, and a keyframe timeline."
-    },
-    "cursors": {
-      "title": "Cursors",
-      "description": "One-click cursor sets, cursor trails, size, and seasonal switching. One button restores the defaults."
     },
     "music": {
       "title": "Music",
@@ -103,6 +101,56 @@
     "reset": "Reset tuning",
     "loadNote": "The overall frame and particle limit comes from Load in Settings: currently {fps} fps and {density}% of particles."
   },
+  "cursors": {
+    "title": "Cursors",
+    "subtitle": "One-click cursor sets, size, trails, and seasonal switching. One button brings back the Windows cursors.",
+    "setsTitle": "Cursor set",
+    "tabs": {
+      "curated": "Curated",
+      "mine": "Mine",
+      "community": "Community"
+    },
+    "all": "All",
+    "categories": {
+      "simple": "Simple",
+      "macLike": "Mac-like",
+      "retro": "Retro",
+      "pixel": "Pixel",
+      "neon": "Neon",
+      "glass": "Glass",
+      "cute": "Cute",
+      "animated": "Animated"
+    },
+    "apply": "Apply",
+    "applied": "Applied",
+    "applying": "Applying…",
+    "import": "Import folder…",
+    "importTitle": "Cursor folder (with an install.inf file)",
+    "importHint": "Works with sets that include install.inf, the way most cursors are shared online.",
+    "imported": "The \"{name}\" set is now under Mine.",
+    "mineEmpty": "Imported sets show up here.",
+    "communitySoon": "A community catalog is coming in version 1.x. Downloads will only happen with your permission.",
+    "restore": "Restore defaults",
+    "restoreHint": "Brings back the cursors and size Windows had before Eclipse Custom.",
+    "restored": "Windows cursors restored.",
+    "current": "Current: {name}",
+    "systemCursors": "Current: Windows cursors",
+    "sizeTrailTitle": "Size and trail",
+    "size": "Pointer size",
+    "trail": "Cursor trail",
+    "trailHint": "Drawn over the screen and pauses together with effects.",
+    "trails": {
+      "none": "None",
+      "season": "Seasonal",
+      "sparks": "Sparks",
+      "rainbow": "Rainbow",
+      "stars": "Stars"
+    },
+    "seasonalTitle": "Seasonal switching",
+    "seasonal": "Switch cursors with the season",
+    "seasonalHint": "The season comes from the Effects settings. Checked at startup and every 10 minutes.",
+    "noPreview": "No preview"
+  },
   "governor": {
     "title": "Effects",
     "running": "Running",
@@ -157,6 +205,8 @@
   },
   "errors": {
     "saveFailed": "Couldn't save settings: {reason}",
-    "autostartFailed": "Couldn't change autostart: {reason}"
+    "autostartFailed": "Couldn't change autostart: {reason}",
+    "cursorFailed": "Couldn't change cursors: {reason}",
+    "importFailed": "Couldn't import the set: {reason}"
   }
 }
