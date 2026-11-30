@@ -11,6 +11,7 @@
   import Cursors from './pages/Cursors.svelte';
   import Discord from './pages/Discord.svelte';
   import Dock from './pages/Dock.svelte';
+  import Glass from './pages/Glass.svelte';
   import Effects from './pages/Effects.svelte';
   import Home from './pages/Home.svelte';
   import ModulePlaceholder from './pages/ModulePlaceholder.svelte';
@@ -65,6 +66,8 @@
       <span class="visually-hidden">{t('app.name')}</span>
     {:else if page === 'home'}
       <Home onnavigate={navigate} />
+    {:else if page === 'glass'}
+      <Glass />
     {:else if page === 'dock'}
       <Dock />
     {:else if page === 'discord'}

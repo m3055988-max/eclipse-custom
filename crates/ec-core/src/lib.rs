@@ -3,6 +3,7 @@
 pub mod cursors;
 pub mod diagnostics;
 pub mod dock;
+pub mod glass;
 pub mod governor;
 pub mod journal;
 pub mod particles;

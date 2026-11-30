@@ -7,6 +7,7 @@
 
 use crate::cursors::is_valid_set_id;
 use crate::dock::DockSettings;
+use crate::glass::GlassSettings;
 use crate::governor::{is_valid_process_name, normalize_process_name, LoadLevel, PauseRules};
 use crate::presence::{Preset, ScheduleRule, Timer, MAX_PRESETS};
 use crate::seasons::{Season, SeasonChoice};
@@ -103,6 +104,9 @@ pub struct Settings {
 
     // Dock (E3, schema v3).
     pub dock: DockSettings,
+
+    // Window glass (E4). New block with defaults: no schema bump needed.
+    pub glass: GlassSettings,
 
     /// Fields this version doesn't know (written by a newer version). Kept
     /// and written back unchanged so a downgrade never loses settings.
@@ -308,6 +312,7 @@ impl Default for Settings {
             season_cursor_sets: SeasonCursorSets::default(),
             discord: DiscordSettings::default(),
             dock: DockSettings::default(),
+            glass: GlassSettings::default(),
             extra: Map::new(),
         }
     }
@@ -341,6 +346,7 @@ impl Settings {
         }
         self.discord.sanitize();
         self.dock.sanitize();
+        self.glass.sanitize();
         let defaults = SeasonCursorSets::default();
         for (value, fallback) in [
             (&mut self.season_cursor_sets.winter, defaults.winter),

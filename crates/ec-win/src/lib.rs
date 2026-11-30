@@ -7,6 +7,7 @@
 
 pub mod apps;
 pub mod cursors;
+pub mod glass;
 mod process;
 pub mod usage;
 mod watcher;

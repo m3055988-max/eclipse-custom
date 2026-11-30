@@ -14,7 +14,8 @@
     "support": "Support",
     "settings": "Settings",
     "discord": "Discord",
-    "dock": "Dock"
+    "dock": "Dock",
+    "glass": "Glass"
   },
   "home": {
     "welcome": "Welcome to Eclipse Custom",
@@ -428,5 +429,27 @@
     "showClock": "Clock",
     "previews": "Window previews on hover",
     "dragTip": "Drag pinned icons to reorder; drag one far up to unpin it."
+  },
+  "glass": {
+    "title": "Glass",
+    "subtitle": "Translucent title bars and tabs for File Explorer and chosen apps — through the public Windows API.",
+    "enabled": "Turn on glass",
+    "enabledHint": "Turning it off, quitting and “Reset everything” give windows their usual look back.",
+    "kind": "Material",
+    "kinds": {
+      "acrylic": "Acrylic",
+      "mica": "Mica",
+      "tabbed": "Mica (tabbed)"
+    },
+    "dark": "Dark title bar",
+    "extend": "Glass over the whole window",
+    "extendHint": "Only looks right in apps with a transparent background; File Explorer’s list turns grey.",
+    "apps": "Apps",
+    "appsHint": "Windows of these apps get glass. For File Explorer, folder windows only.",
+    "remove": "Remove {app}",
+    "add": "Add",
+    "addLabel": "Program name, e.g. notepad.exe",
+    "fullTitle": "Full glass and Start",
+    "full": "Windows offers no public API for a fully transparent File Explorer or Start menu. That will come through Windhawk: Eclipse Custom will find it and offer ready-made themes."
   }
 }

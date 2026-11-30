@@ -76,6 +76,7 @@ pub fn update_settings(
     overlay::sync(&app);
     discord::sync(&app);
     crate::dock::sync(&app);
+    crate::glass::sync(&app);
     Ok(settings)
 }
 

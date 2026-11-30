@@ -6,6 +6,7 @@ mod commands;
 mod cursors;
 mod discord;
 mod dock;
+mod glass;
 mod governor;
 mod hotkey;
 mod i18n;
@@ -106,6 +107,7 @@ fn main() {
             app.manage(overlay::OverlayService::spawn());
             app.manage(discord::DiscordService::spawn(app.handle().clone()));
             app.manage(dock::DockService::spawn(app.handle().clone()));
+            app.manage(glass::GlassService::spawn());
 
             tray::create(app.handle(), lang, paused)?;
             hotkey::apply(app.handle(), hotkey_enabled);
@@ -114,6 +116,7 @@ fn main() {
             discord::sync(app.handle());
             // Also gives the taskbar back if a crashed run left it hidden.
             dock::sync(app.handle());
+            glass::sync(app.handle());
 
             let handle = app.handle().clone();
             let end_handle = app.handle().clone();
@@ -162,6 +165,7 @@ fn main() {
             // Clear the Discord status before leaving.
             app.state::<discord::DiscordService>().shutdown();
             dock::shutdown(app);
+            glass::shutdown(app);
             app.state::<session::Session>().clean_exit();
             log::info!("clean exit");
         }

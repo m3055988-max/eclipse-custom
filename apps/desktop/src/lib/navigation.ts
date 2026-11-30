@@ -4,6 +4,7 @@ import {
   Image,
   MessagesSquare,
   PanelBottom,
+  AppWindow,
   MousePointer2,
   Music,
   PawPrint,
@@ -21,6 +22,7 @@ export type PageId =
   | 'music'
   | 'discord'
   | 'dock'
+  | 'glass'
   | 'support'
   | 'settings';
 
@@ -35,6 +37,7 @@ export const MAIN_NAV: NavItem[] = [
   { id: 'pet', icon: PawPrint },
   { id: 'wallpapers', icon: Image },
   { id: 'dock', icon: PanelBottom },
+  { id: 'glass', icon: AppWindow },
   { id: 'cursors', icon: MousePointer2 },
   { id: 'music', icon: Music },
   { id: 'discord', icon: MessagesSquare },
