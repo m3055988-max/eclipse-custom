@@ -1,0 +1,13 @@
+[package]
+name = "cursor-gen"
+description = "Generates the built-in Eclipse Custom cursor sets (.cur/.ani) and their previews"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+tiny-skia = "0.12"
+serde_json.workspace = true

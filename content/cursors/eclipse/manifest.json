@@ -1,0 +1,32 @@
+{
+  "author": "Eclipse Custom",
+  "categories": [
+    "simple"
+  ],
+  "files": {
+    "AppStarting": "working.ani",
+    "Arrow": "arrow.cur",
+    "Crosshair": "precision.cur",
+    "Hand": "link.cur",
+    "Help": "help.cur",
+    "IBeam": "text.cur",
+    "NWPen": "handwriting.cur",
+    "No": "unavailable.cur",
+    "Person": "person.cur",
+    "Pin": "pin.cur",
+    "SizeAll": "move.cur",
+    "SizeNESW": "diagonal2.cur",
+    "SizeNS": "vertical.cur",
+    "SizeNWSE": "diagonal1.cur",
+    "SizeWE": "horizontal.cur",
+    "UpArrow": "alternate.cur",
+    "Wait": "busy.ani"
+  },
+  "id": "eclipse",
+  "license": "GPL-3.0-or-later",
+  "name": {
+    "en": "Eclipse",
+    "ru": "Затмение"
+  },
+  "version": 1
+}

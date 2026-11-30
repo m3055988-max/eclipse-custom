@@ -1,6 +1,12 @@
 [workspace]
 resolver = "2"
-members = ["crates/ec-core", "crates/ec-win", "crates/ec-overlay", "apps/desktop/src-tauri"]
+members = [
+  "crates/ec-core",
+  "crates/ec-win",
+  "crates/ec-overlay",
+  "apps/desktop/src-tauri",
+  "tools/cursor-gen",
+]
 
 [workspace.package]
 version = "0.1.0"
