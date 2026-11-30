@@ -1,0 +1,83 @@
+{
+  "app": {
+    "name": "Eclipse Custom",
+    "tagline": "Your desktop, your rules"
+  },
+  "nav": {
+    "label": "Main navigation",
+    "home": "Home",
+    "effects": "Effects",
+    "pet": "Pet",
+    "wallpapers": "Live wallpapers",
+    "cursors": "Cursors",
+    "music": "Music",
+    "support": "Support",
+    "settings": "Settings"
+  },
+  "home": {
+    "welcome": "Welcome to Eclipse Custom",
+    "subtitle": "Seasonal effects, cursors, and live wallpapers without the system load.",
+    "quickTitle": "Quick settings",
+    "nextTitle": "Coming soon",
+    "next": {
+      "gameMode": "Pause every effect in games and fullscreen apps",
+      "seasons": "Four seasons: snow, petals, fireflies, and falling leaves",
+      "cursors": "Cursor library, cursor trails, and seasonal switching"
+    }
+  },
+  "modules": {
+    "soon": "In development",
+    "plannedIn": "Planned for version {version}",
+    "effects": {
+      "title": "Effects",
+      "description": "Snowfall, spring petals, summer fireflies, and autumn leaves over your desktop. Clicks pass through, and everything pauses in games."
+    },
+    "pet": {
+      "title": "Pet",
+      "description": "A small animated companion that walks around your desktop, naps, and reacts to the cursor."
+    },
+    "wallpapers": {
+      "title": "Live wallpapers",
+      "description": "An animated wallpaper editor: layers, text, particles, widgets, and a keyframe timeline."
+    },
+    "cursors": {
+      "title": "Cursors",
+      "description": "One-click cursor sets, cursor trails, size, and seasonal switching. One button restores the defaults."
+    },
+    "music": {
+      "title": "Music",
+      "description": "A lightweight player for your own music and internet radio, with picks for your mood and the season."
+    }
+  },
+  "support": {
+    "title": "Support the project",
+    "body": "Eclipse Custom is free, with no ads and no paid features. If you enjoy it, you can support development.",
+    "linkSoon": "A support link is coming in an upcoming version."
+  },
+  "settings": {
+    "title": "Settings",
+    "general": "General",
+    "language": "Interface language",
+    "autostart": "Start with Windows",
+    "autostartHint": "Starts minimized to the tray. No admin rights needed.",
+    "closeToTray": "Minimize to tray on close",
+    "closeToTrayHint": "Effects keep running. Quit from the tray icon menu.",
+    "accessibility": "Accessibility",
+    "reducedMotion": "Reduce motion",
+    "reducedMotionHint": "Turns off interface animations.",
+    "motion": {
+      "system": "Match Windows",
+      "on": "On",
+      "off": "Off"
+    },
+    "about": "About",
+    "version": "Version",
+    "dataDir": "Data folder",
+    "license": "License",
+    "privacy": "The app collects no telemetry and never goes online without your permission."
+  },
+  "errors": {
+    "saveFailed": "Couldn't save settings: {reason}",
+    "autostartFailed": "Couldn't change autostart: {reason}"
+  }
+}

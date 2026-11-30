@@ -1,0 +1,19 @@
+# Rust
+/target/
+
+# Node / frontend
+node_modules/
+/apps/desktop/dist/
+
+# Tauri generated
+/apps/desktop/src-tauri/gen/
+
+# Local tooling
+.claude/
+
+# Misc
+*.log
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
