@@ -7,6 +7,7 @@
 
 use crate::cursors::is_valid_set_id;
 use crate::governor::{is_valid_process_name, normalize_process_name, LoadLevel, PauseRules};
+use crate::presence::{Preset, ScheduleRule, Timer, MAX_PRESETS};
 use crate::seasons::{Season, SeasonChoice};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -16,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Current settings schema version. Bump it together with a step in [`migrate`].
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 const FILE_NAME: &str = "settings.json";
 
@@ -96,6 +97,9 @@ pub struct Settings {
     pub seasonal_cursors: bool,
     pub season_cursor_sets: SeasonCursorSets,
 
+    // Discord Rich Presence (E2, schema v2).
+    pub discord: DiscordSettings,
+
     /// Fields this version doesn't know (written by a newer version). Kept
     /// and written back unchanged so a downgrade never loses settings.
     #[serde(flatten)]
@@ -146,6 +150,110 @@ impl SeasonCursorSets {
     }
 }
 
+/// Discord Rich Presence settings (ADR-0055).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DiscordSettings {
+    pub enabled: bool,
+    /// Own Application ID; empty = the app's built-in one.
+    pub custom_app_id: String,
+    /// Preset chosen by the user (tray, hotkey, page).
+    pub selected: String,
+    pub presets: Vec<Preset>,
+    pub schedule_enabled: bool,
+    pub schedule: Vec<ScheduleRule>,
+    /// Minutes without input before the idle preset; 0 = off.
+    pub idle_minutes: u32,
+    /// Preset shown while idle; `None` clears the status instead.
+    pub idle_preset: Option<String>,
+    /// Clear the status while a fullscreen game is in front.
+    pub hide_in_games: bool,
+    /// Ctrl+Alt+D switches to the next preset.
+    pub hotkey_enabled: bool,
+}
+
+impl Default for DiscordSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            custom_app_id: String::new(),
+            selected: "default".into(),
+            presets: default_presets(),
+            schedule_enabled: false,
+            schedule: Vec::new(),
+            idle_minutes: 10,
+            idle_preset: Some("away".into()),
+            hide_in_games: true,
+            hotkey_enabled: true,
+        }
+    }
+}
+
+fn default_presets() -> Vec<Preset> {
+    vec![
+        Preset::default(),
+        Preset {
+            id: "work".into(),
+            name: "Работа".into(),
+            details: "Работаю".into(),
+            state: "Не отвлекать".into(),
+            large_image: "eclipse_logo".into(),
+            ..Preset::default()
+        },
+        Preset {
+            id: "away".into(),
+            name: "Отошёл".into(),
+            details: "Отошёл от компьютера".into(),
+            state: "Скоро вернусь".into(),
+            large_image: "eclipse_logo".into(),
+            timer: Timer::None,
+            ..Preset::default()
+        },
+    ]
+}
+
+/// Discord Application IDs are snowflakes: 17–20 digits.
+pub fn is_valid_app_id(id: &str) -> bool {
+    (17..=20).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit())
+}
+
+impl DiscordSettings {
+    pub fn preset(&self, id: &str) -> Option<&Preset> {
+        self.presets.iter().find(|p| p.id == id)
+    }
+
+    /// Keeps ids unique and valid, the preset count bounded and references
+    /// (selected, idle, schedule) pointing at existing presets.
+    pub fn sanitize(&mut self) {
+        self.custom_app_id = self.custom_app_id.trim().to_string();
+        if !self.custom_app_id.is_empty() && !is_valid_app_id(&self.custom_app_id) {
+            self.custom_app_id.clear();
+        }
+        self.presets.truncate(MAX_PRESETS);
+        let mut seen: Vec<String> = Vec::new();
+        for (i, p) in self.presets.iter_mut().enumerate() {
+            if !is_valid_set_id(&p.id) || seen.contains(&p.id) {
+                p.id = format!("preset-{i}");
+            }
+            seen.push(p.id.clone());
+        }
+        if self.presets.is_empty() {
+            self.presets = default_presets();
+        }
+        if self.preset(&self.selected).is_none() {
+            self.selected = self.presets[0].id.clone();
+        }
+        if let Some(idle) = &self.idle_preset {
+            if self.preset(idle).is_none() {
+                self.idle_preset = None;
+            }
+        }
+        let ids: Vec<String> = self.presets.iter().map(|p| p.id.clone()).collect();
+        self.schedule.retain(|r| ids.contains(&r.preset_id));
+        self.idle_minutes = self.idle_minutes.min(240);
+    }
+}
+
 pub const CURSOR_SIZE_RANGE: (u32, u32) = (1, 15);
 
 /// Windows `CursorBaseSize` in pixels for a size step (1 → 32, 15 → 256).
@@ -193,6 +301,7 @@ impl Default for Settings {
             cursor_trail: TrailStyle::None,
             seasonal_cursors: false,
             season_cursor_sets: SeasonCursorSets::default(),
+            discord: DiscordSettings::default(),
             extra: Map::new(),
         }
     }
@@ -224,6 +333,7 @@ impl Settings {
         {
             self.cursor_set = None;
         }
+        self.discord.sanitize();
         let defaults = SeasonCursorSets::default();
         for (value, fallback) in [
             (&mut self.season_cursor_sets.winter, defaults.winter),
@@ -371,7 +481,13 @@ pub type Migration = fn(&mut Map<String, Value>);
 /// Ordered migration steps as `(target version, step)`. Add one entry with
 /// every schema change and bump [`SCHEMA_VERSION`]; never edit old entries.
 /// Version 1 is the initial schema (files without a version are treated as 1).
-pub const MIGRATIONS: &[(u32, Migration)] = &[];
+pub const MIGRATIONS: &[(u32, Migration)] = &[(2, v2_add_discord)];
+
+/// v1 → v2: Discord Rich Presence settings (module off by default).
+fn v2_add_discord(obj: &mut Map<String, Value>) {
+    obj.entry("discord")
+        .or_insert_with(|| serde_json::to_value(DiscordSettings::default()).unwrap_or(Value::Null));
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MigrationStep {
@@ -486,7 +602,7 @@ mod tests {
         let text = fs::read_to_string(store.path()).unwrap();
         assert!(text.contains("\"closeToTray\": true"));
         assert!(text.contains("\"language\": \"ru\""));
-        assert!(text.contains("\"schemaVersion\": 1"));
+        assert!(text.contains(&format!("\"schemaVersion\": {SCHEMA_VERSION}")));
     }
 
     #[test]
@@ -589,6 +705,60 @@ mod tests {
             ),
             (10, 200, -100, 50)
         );
+    }
+
+    #[test]
+    fn v1_file_migrates_to_v2_with_discord_defaults() {
+        let (_dir, store) = store();
+        fs::write(store.path(), r#"{"schemaVersion":1,"language":"en"}"#).unwrap();
+        let out = store.load().unwrap();
+        assert_eq!(out.migrated_from, Some(1));
+        assert_eq!(out.settings.schema_version, 2);
+        assert_eq!(out.settings.language, Language::En);
+        assert!(
+            !out.settings.discord.enabled,
+            "off until the user turns it on"
+        );
+        assert_eq!(out.settings.discord.presets.len(), 3);
+    }
+
+    #[test]
+    fn discord_sanitize_fixes_references_and_ids() {
+        let mut d = DiscordSettings {
+            custom_app_id: "not-a-number".into(),
+            selected: "gone".into(),
+            idle_preset: Some("gone".into()),
+            schedule: vec![ScheduleRule {
+                preset_id: "gone".into(),
+                days: 1,
+                from: 0,
+                to: 60,
+            }],
+            idle_minutes: 9999,
+            ..DiscordSettings::default()
+        };
+        d.presets[1].id = "default".into(); // duplicate
+        d.sanitize();
+        assert_eq!(d.custom_app_id, "");
+        assert_eq!(d.selected, "default");
+        assert_eq!(d.idle_preset, None);
+        assert!(d.schedule.is_empty());
+        assert_eq!(d.idle_minutes, 240);
+        assert_ne!(d.presets[0].id, d.presets[1].id);
+
+        let mut keep = DiscordSettings {
+            custom_app_id: " 123456789012345678 ".into(),
+            ..DiscordSettings::default()
+        };
+        keep.sanitize();
+        assert_eq!(keep.custom_app_id, "123456789012345678");
+    }
+
+    #[test]
+    fn default_discord_presets_are_valid() {
+        for p in &DiscordSettings::default().presets {
+            assert!(crate::presence::validate(p).is_empty(), "{}", p.id);
+        }
     }
 
     #[test]
