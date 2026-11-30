@@ -278,3 +278,17 @@ fn run(rx: Receiver<Option<GlassSettings>>, thread_id: Arc<AtomicU32>) {
         });
     }
 }
+
+/// Where Windhawk is installed, if it is.
+pub fn windhawk_path() -> Option<String> {
+    let mut candidates = Vec::new();
+    for var in ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"] {
+        if let Ok(base) = std::env::var(var) {
+            candidates.push(format!(r"{base}\Windhawk\windhawk.exe"));
+            candidates.push(format!(r"{base}\Programs\Windhawk\windhawk.exe"));
+        }
+    }
+    candidates
+        .into_iter()
+        .find(|p| std::path::Path::new(p).is_file())
+}

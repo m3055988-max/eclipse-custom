@@ -450,6 +450,25 @@
     "add": "Add",
     "addLabel": "Program name, e.g. notepad.exe",
     "fullTitle": "Full glass and Start",
-    "full": "Windows offers no public API for a fully transparent File Explorer or Start menu. That will come through Windhawk: Eclipse Custom will find it and offer ready-made themes."
+    "full": "Windows offers no public API for a fully transparent File Explorer or Start menu. That will come through Windhawk: Eclipse Custom will find it and offer ready-made themes.",
+    "windhawk": {
+      "found": "Windhawk is installed.",
+      "missing": "Windhawk was not found.",
+      "open": "Open Windhawk",
+      "get": "Get Windhawk (windhawk.net)",
+      "modPage": "Mod page",
+      "copy": "Copy the theme name",
+      "copied": "Copied",
+      "mods": {
+        "start-menu-styler": "Start menu: Windows 11 Start Menu Styler",
+        "explorer-styler": "File Explorer: Windows 11 File Explorer Styler"
+      },
+      "steps": {
+        "0": "Install Windhawk from windhawk.net (free, open source).",
+        "1": "In Windhawk, find a mod listed above and press Install.",
+        "2": "Open the mod’s Settings tab and pick a Theme — for example the one copied here.",
+        "3": "Press Save. Disable undoes it in Windhawk — Eclipse Custom writes nothing into its settings."
+      }
+    }
   }
 }

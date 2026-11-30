@@ -151,6 +151,8 @@ fn main() {
             commands::release_module,
             commands::get_platform_info,
             commands::get_discord_status,
+            commands::get_windhawk_status,
+            commands::open_windhawk,
             commands::validate_preset,
             commands::preview_activity,
             commands::reset_all,
