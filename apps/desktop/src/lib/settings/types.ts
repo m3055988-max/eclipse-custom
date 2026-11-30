@@ -53,9 +53,17 @@ export interface PresetButton {
 }
 
 /** Mirrors `ec_core::presence::Preset`. */
+export type StatusDisplay = 'name' | 'state' | 'details';
+export const STATUS_DISPLAYS: readonly StatusDisplay[] = ['name', 'state', 'details'];
+
 export interface Preset {
   id: string;
   name: string;
+  /** Discord Application ID of this preset's "game"; '' = the app-wide one. */
+  appId: string;
+  /** Game name shown where Discord allows it; '' = the application's name. */
+  gameName: string;
+  statusDisplay: StatusDisplay;
   kind: ActivityKind;
   details: string;
   state: string;
@@ -103,7 +111,7 @@ export type DiscordStatus =
 /** Mirrors `ec_core::presence::FieldError`. */
 export interface FieldError {
   field: string;
-  problem: 'tooShort' | 'tooLong' | 'required' | 'badUrl' | 'tooMany' | 'partyInvalid';
+  problem: 'tooShort' | 'tooLong' | 'required' | 'badUrl' | 'tooMany' | 'partyInvalid' | 'badAppId';
 }
 
 /** Asset keys uploaded to the Eclipse Custom Discord application. */
@@ -292,6 +300,9 @@ export const DEFAULT_SETTINGS: Settings = {
       {
         id: 'default',
         name: 'Eclipse',
+        appId: '',
+        gameName: '',
+        statusDisplay: 'name',
         kind: 'playing',
         details: '{season} на рабочем столе',
         state: 'Эффекты: {effects}',
@@ -306,6 +317,9 @@ export const DEFAULT_SETTINGS: Settings = {
       {
         id: 'work',
         name: 'Работа',
+        appId: '',
+        gameName: '',
+        statusDisplay: 'name',
         kind: 'playing',
         details: 'Работаю',
         state: 'Не отвлекать',
@@ -320,6 +334,9 @@ export const DEFAULT_SETTINGS: Settings = {
       {
         id: 'away',
         name: 'Отошёл',
+        appId: '',
+        gameName: '',
+        statusDisplay: 'name',
         kind: 'playing',
         details: 'Отошёл от компьютера',
         state: 'Скоро вернусь',

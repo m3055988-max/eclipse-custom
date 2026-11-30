@@ -320,7 +320,7 @@
         "buttonUrl": "Ссылка https://…",
         "addButton": "Добавить кнопку",
         "removeButton": "Удалить кнопку {n}",
-        "imageHint": "Ключ картинки с портала Discord или ссылка https://…"
+        "imageHint": "Ссылка на любую картинку (https://…png, jpg, gif), ключ с портала Discord или {season_image}."
       },
       "kinds": {
         "playing": "Играет",
@@ -339,7 +339,29 @@
         "required": "Заполните поле",
         "badUrl": "Нужна ссылка, начинающаяся с https://",
         "tooMany": "Не больше 2 кнопок",
-        "partyInvalid": "Текущее число не может быть больше максимума"
+        "partyInvalid": "Текущее число не может быть больше максимума",
+        "badAppId": "Application ID — это 17–20 цифр"
+      },
+      "game": {
+        "title": "Игра",
+        "hint": "Нужно, только если хотите загружать картинки на портал Discord и ссылаться на них по ключу. Для названия и картинок по ссылке не требуется.",
+        "appId": "Application ID игры",
+        "appIdPlaceholder": "Пусто — Eclipse Custom",
+        "gameName": "Название игры",
+        "gameNameHint": "Будет после «Играет в». Любой текст, можно с переменными. Пусто — «Eclipse Custom».",
+        "statusDisplay": "В строке статуса показывать",
+        "steps": {
+          "0": "Откройте discord.com/developers/applications → New Application.",
+          "1": "Введите любое название и нажмите Create.",
+          "2": "Скопируйте Application ID и вставьте в поле выше.",
+          "3": "Rich Presence → Art Assets: загрузите картинки; ключ картинки впишите в поле картинки."
+        },
+        "advanced": "Дополнительно: своё приложение Discord"
+      },
+      "statusDisplays": {
+        "name": "Название игры",
+        "state": "Вторую строку",
+        "details": "Первую строку"
       }
     },
     "preview": {

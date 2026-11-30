@@ -68,7 +68,7 @@
         {/if}
       </div>
       <div class="text">
-        <div class="name">{appName}</div>
+        <div class="name">{typeof activity.name === 'string' ? activity.name : appName}</div>
         {#if activity.details}<div>{activity.details}</div>{/if}
         {#if activity.state}
           <div>

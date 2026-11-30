@@ -38,6 +38,28 @@ impl ActivityKind {
     }
 }
 
+/// Which text Discord shows after "Playing" in the member list and short
+/// status (`status_display_type`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StatusDisplay {
+    /// The game name.
+    #[default]
+    Name,
+    State,
+    Details,
+}
+
+impl StatusDisplay {
+    pub fn code(self) -> u8 {
+        match self {
+            StatusDisplay::Name => 0,
+            StatusDisplay::State => 1,
+            StatusDisplay::Details => 2,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(tag = "mode", rename_all = "camelCase")]
 pub enum Timer {
@@ -61,6 +83,13 @@ pub struct PresetButton {
 pub struct Preset {
     pub id: String,
     pub name: String,
+    /// The "game": a Discord Application ID whose name is shown after
+    /// "Playing". Empty = the app-wide ID (Eclipse Custom or the user's own).
+    pub app_id: String,
+    /// Shown as the game name where Discord allows it (`name` field);
+    /// empty = the application's own name.
+    pub game_name: String,
+    pub status_display: StatusDisplay,
     pub kind: ActivityKind,
     pub details: String,
     pub state: String,
@@ -81,6 +110,9 @@ impl Default for Preset {
         Self {
             id: "default".into(),
             name: "Eclipse".into(),
+            app_id: String::new(),
+            game_name: String::new(),
+            status_display: StatusDisplay::Name,
             kind: ActivityKind::Playing,
             details: "{season} на рабочем столе".into(),
             state: "Эффекты: {effects}".into(),
@@ -112,6 +144,12 @@ pub enum Problem {
     BadUrl,
     TooMany,
     PartyInvalid,
+    BadAppId,
+}
+
+/// Discord Application IDs are snowflakes: 17–20 digits.
+pub fn is_valid_app_id(id: &str) -> bool {
+    (17..=20).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit())
 }
 
 fn chars(s: &str) -> usize {
@@ -151,7 +189,15 @@ pub fn validate(preset: &Preset) -> Vec<FieldError> {
             problem: Problem::Required,
         });
     }
+    let app_id = preset.app_id.trim();
+    if !app_id.is_empty() && !is_valid_app_id(app_id) {
+        errors.push(FieldError {
+            field: "appId".into(),
+            problem: Problem::BadAppId,
+        });
+    }
     for (field, value) in [
+        ("gameName", &preset.game_name),
         ("details", &preset.details),
         ("state", &preset.state),
         ("largeText", &preset.large_text),
@@ -244,6 +290,13 @@ fn render_text(template: &str, vars: &Vars) -> Option<String> {
 pub fn activity(preset: &Preset, vars: &Vars, activated: u64, now: u64) -> Value {
     let mut a = Map::new();
     a.insert("type".into(), preset.kind.code().into());
+    if let Some(n) = render_text(&preset.game_name, vars) {
+        a.insert("name".into(), n.into());
+    }
+    a.insert(
+        "status_display_type".into(),
+        preset.status_display.code().into(),
+    );
     if let Some(d) = render_text(&preset.details, vars) {
         a.insert("details".into(), d.into());
     }
@@ -535,6 +588,38 @@ mod tests {
             activity(&p, &vars(), 0, 0)["assets"]["large_image"],
             "https://example.com/a.png"
         );
+    }
+
+    #[test]
+    fn game_name_and_status_display_are_sent() {
+        let p = Preset {
+            game_name: "Night City {season}".into(),
+            status_display: StatusDisplay::Details,
+            ..Preset::default()
+        };
+        let a = activity(&p, &vars(), 0, 0);
+        assert_eq!(a["name"], "Night City Зима");
+        assert_eq!(a["status_display_type"], 2);
+
+        let plain = activity(&Preset::default(), &vars(), 0, 0);
+        assert!(plain.get("name").is_none());
+        assert_eq!(plain["status_display_type"], 0);
+    }
+
+    #[test]
+    fn preset_app_id_must_be_a_snowflake() {
+        let bad = Preset {
+            app_id: "12345".into(),
+            ..Preset::default()
+        };
+        assert!(validate(&bad)
+            .iter()
+            .any(|e| e.field == "appId" && e.problem == Problem::BadAppId));
+        let good = Preset {
+            app_id: "1577054307608436776".into(),
+            ..Preset::default()
+        };
+        assert!(validate(&good).is_empty());
     }
 
     fn rule(days: u8, from: u16, to: u16) -> ScheduleRule {

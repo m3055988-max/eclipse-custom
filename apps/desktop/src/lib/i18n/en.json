@@ -320,7 +320,7 @@
         "buttonUrl": "Link https://…",
         "addButton": "Add button",
         "removeButton": "Remove button {n}",
-        "imageHint": "Picture key from the Discord portal or an https://… link"
+        "imageHint": "A link to any image (https://…png, jpg, gif), a Discord portal key or {season_image}."
       },
       "kinds": {
         "playing": "Playing",
@@ -339,7 +339,29 @@
         "required": "Fill this in",
         "badUrl": "Needs a link starting with https://",
         "tooMany": "2 buttons at most",
-        "partyInvalid": "Current can't exceed the maximum"
+        "partyInvalid": "Current can't exceed the maximum",
+        "badAppId": "An Application ID is 17–20 digits"
+      },
+      "game": {
+        "title": "Game",
+        "hint": "Only needed to upload images to the Discord portal and use them by key. Not required for the name or image links.",
+        "appId": "Game Application ID",
+        "appIdPlaceholder": "Empty — Eclipse Custom",
+        "gameName": "Game name",
+        "gameNameHint": "Shown after “Playing”. Any text, variables allowed. Empty — “Eclipse Custom”.",
+        "statusDisplay": "Show in the status line",
+        "steps": {
+          "0": "Open discord.com/developers/applications → New Application.",
+          "1": "Enter any name and press Create.",
+          "2": "Copy the Application ID and paste it into the field above.",
+          "3": "Rich Presence → Art Assets: upload images; put an image key into an image field."
+        },
+        "advanced": "Advanced: your own Discord application"
+      },
+      "statusDisplays": {
+        "name": "Game name",
+        "state": "Second line",
+        "details": "First line"
       }
     },
     "preview": {

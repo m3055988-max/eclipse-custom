@@ -235,9 +235,15 @@ class SettingsState {
           .replace('{effects}', 'работают')
           .replace('{cursors}', 'Снег');
       return {
+        name: preset.gameName ? fill(preset.gameName) : undefined,
         details: fill(preset.details),
         state: fill(preset.state),
-        assets: { large_image: fill(preset.largeImage), large_text: preset.largeText },
+        assets: {
+          large_image: fill(preset.largeImage),
+          large_text: preset.largeText,
+          small_image: fill(preset.smallImage),
+          small_text: preset.smallText,
+        },
         buttons: preset.buttons,
         timestamps: preset.timer.mode === 'none' ? undefined : { start: Date.now() / 1000 },
       };

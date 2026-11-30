@@ -11,6 +11,7 @@
   import {
     ACTIVITY_KINDS,
     DISCORD_ASSETS,
+    STATUS_DISPLAYS,
     isValidAppId,
     minutesToTime,
     newPresetId,
@@ -229,6 +230,48 @@
           <input id="pf-name" bind:value={draft.name} />
           {#if problem('name')}<p class="hint error">{problem('name')}</p>{/if}
         </div>
+
+        <fieldset class="game">
+          <legend>{t('discord.presets.game.title')}</legend>
+          <div class="field">
+            <label for="pf-gameName">{t('discord.presets.game.gameName')}</label>
+            <input
+              id="pf-gameName"
+              placeholder="Eclipse Custom"
+              bind:value={draft.gameName}
+              aria-invalid={problem('gameName') ? 'true' : undefined}
+            />
+            <p class="hint" class:error={!!problem('gameName')}>
+              {problem('gameName') ?? t('discord.presets.game.gameNameHint')}
+            </p>
+          </div>
+          <div class="field">
+            <label for="pf-statusDisplay">{t('discord.presets.game.statusDisplay')}</label>
+            <select id="pf-statusDisplay" bind:value={draft.statusDisplay}>
+              {#each STATUS_DISPLAYS as v (v)}<option value={v}>
+                  {t(`discord.presets.statusDisplays.${v}`)}
+                </option>{/each}
+            </select>
+          </div>
+          <details open={draft.appId !== ''}>
+            <summary>{t('discord.presets.game.advanced')}</summary>
+            <p class="hint">{t('discord.presets.game.hint')}</p>
+            <div class="field">
+              <label for="pf-appId">{t('discord.presets.game.appId')}</label>
+              <input
+                id="pf-appId"
+                inputmode="numeric"
+                placeholder={t('discord.presets.game.appIdPlaceholder')}
+                bind:value={draft.appId}
+                aria-invalid={problem('appId') ? 'true' : undefined}
+              />
+              {#if problem('appId')}<p class="hint error">{problem('appId')}</p>{/if}
+            </div>
+            <ol>
+              {#each [0, 1, 2, 3] as i (i)}<li>{t(`discord.presets.game.steps.${i}`)}</li>{/each}
+            </ol>
+          </details>
+        </fieldset>
         <div class="field">
           <label for="pf-kind">{t('discord.presets.fields.kind')}</label>
           <select id="pf-kind" bind:value={draft.kind}>
@@ -262,6 +305,7 @@
             </div>
           {/each}
         </div>
+        <p class="hint">{t('discord.presets.fields.imageHint')}</p>
         <datalist id="dc-assets">
           {#each DISCORD_ASSETS as a (a)}<option value={a}></option>{/each}
         </datalist>
@@ -596,6 +640,31 @@
   }
   .item.add {
     justify-content: flex-start;
+  }
+  .game {
+    margin: 8px 0;
+    padding: 4px 14px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+  }
+  .game legend {
+    padding: 0 6px;
+    font-weight: 600;
+  }
+  .game details {
+    margin-top: 4px;
+    font-size: 13px;
+  }
+  .game summary {
+    color: var(--corona);
+    cursor: pointer;
+  }
+  .game ol {
+    margin: 6px 0 0;
+    padding-left: 20px;
+    color: var(--muted);
+    line-height: 1.6;
+    user-select: text;
   }
   .two {
     display: grid;

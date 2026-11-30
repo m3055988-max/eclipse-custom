@@ -212,10 +212,7 @@ fn default_presets() -> Vec<Preset> {
     ]
 }
 
-/// Discord Application IDs are snowflakes: 17–20 digits.
-pub fn is_valid_app_id(id: &str) -> bool {
-    (17..=20).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit())
-}
+pub use crate::presence::is_valid_app_id;
 
 impl DiscordSettings {
     pub fn preset(&self, id: &str) -> Option<&Preset> {
@@ -236,6 +233,10 @@ impl DiscordSettings {
                 p.id = format!("preset-{i}");
             }
             seen.push(p.id.clone());
+            p.app_id = p.app_id.trim().to_string();
+            if !p.app_id.is_empty() && !is_valid_app_id(&p.app_id) {
+                p.app_id.clear();
+            }
         }
         if self.presets.is_empty() {
             self.presets = default_presets();

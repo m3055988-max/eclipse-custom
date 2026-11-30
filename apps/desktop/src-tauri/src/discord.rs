@@ -186,8 +186,7 @@ pub fn sync<R: Runtime>(app: &AppHandle<R>) {
     let d = &settings.discord;
     let session = app.state::<Session>();
     let quarantined = session.is_quarantined(Module::Discord);
-    let app_id = effective_app_id(&settings);
-    service.client.set_app_id(app_id.as_deref().unwrap_or(""));
+    let base_app_id = effective_app_id(&settings);
 
     let (weekday, minute) = ec_win::local_weekday_minute();
     let idle = d.idle_minutes > 0 && ec_win::idle_seconds() >= u64::from(d.idle_minutes) * 60;
@@ -197,7 +196,7 @@ pub fn sync<R: Runtime>(app: &AppHandle<R>) {
         None
     };
     let desired = decide(&Situation {
-        enabled: d.enabled && !quarantined && app_id.is_some(),
+        enabled: d.enabled && !quarantined && base_app_id.is_some(),
         hide_in_games: d.hide_in_games,
         game_active: app.state::<Governor>().fullscreen_in_front(),
         idle,
@@ -206,6 +205,8 @@ pub fn sync<R: Runtime>(app: &AppHandle<R>) {
         selected: &d.selected,
     });
 
+    // A preset may be its own "game" (another Discord application).
+    let mut app_id = base_app_id.clone();
     let payload: Option<Value> = match desired {
         Desired::Clear => {
             service.lock().shown = None;
@@ -214,6 +215,9 @@ pub fn sync<R: Runtime>(app: &AppHandle<R>) {
         Desired::Show(id) => match d.preset(id) {
             None => None,
             Some(preset) => {
+                if is_valid_app_id(preset.app_id.trim()) {
+                    app_id = Some(preset.app_id.trim().to_string());
+                }
                 let t = now();
                 let activated = {
                     let mut inner = service.lock();
@@ -230,6 +234,7 @@ pub fn sync<R: Runtime>(app: &AppHandle<R>) {
         },
     };
     session.set_module_active(Module::Discord, payload.is_some());
+    service.client.set_app_id(app_id.as_deref().unwrap_or(""));
     service.client.set_activity(payload);
     let _ = app.emit(STATUS_EVENT, ui_status(app));
 }

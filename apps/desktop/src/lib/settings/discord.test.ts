@@ -48,13 +48,15 @@ describe('discord translations', () => {
     ...ACTIVITY_KINDS.map((k) => `discord.presets.kinds.${k}`),
     ...ACTIVITY_KINDS.map((k) => `discord.preview.${k}`),
     ...['none', 'elapsed', 'countdown'].map((m) => `discord.presets.timers.${m}`),
-    ...['tooShort', 'tooLong', 'required', 'badUrl', 'tooMany', 'partyInvalid'].map(
+    ...['tooShort', 'tooLong', 'required', 'badUrl', 'tooMany', 'partyInvalid', 'badAppId'].map(
       (p) => `discord.presets.problems.${p}`,
     ),
     ...['off', 'noAppId', 'idle', 'waitingForDiscord', 'connected', 'error'].map(
       (s) => `discord.status.${s}`,
     ),
     ...[0, 1, 2, 3, 4, 5, 6].map((d) => `discord.schedule.days.${d}`),
+    ...['name', 'state', 'details'].map((v) => `discord.presets.statusDisplays.${v}`),
+    ...[0, 1, 2, 3].map((i) => `discord.presets.game.steps.${i}`),
   ];
   for (const [locale, dict] of Object.entries(dictionaries)) {
     it(`${locale} has every discord string`, () => {
