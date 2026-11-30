@@ -90,6 +90,15 @@
         onchange={(v) => settings.updateDock({ showStart: v })}
       />
     </SettingRow>
+    {#each [['dock-folders', 'showFolders'], ['dock-clock', 'showClock'], ['dock-previews', 'previews']] as const as [id, field] (id)}
+      <SettingRow {id} title={t(`dock.${field}`)}>
+        <Toggle
+          labelledby={id}
+          checked={d[field]}
+          onchange={(v) => settings.updateDock({ [field]: v })}
+        />
+      </SettingRow>
+    {/each}
     <SettingRow id="dock-bounce" title={t('dock.bounce')}>
       <Toggle
         labelledby="dock-bounce"
@@ -97,7 +106,7 @@
         onchange={(v) => settings.updateDock({ bounce: v })}
       />
     </SettingRow>
-    <p class="hint">{t('dock.tips')}</p>
+    <p class="hint">{t('dock.tips')} {t('dock.dragTip')}</p>
   </Card>
 
   <Card title={t('dock.pinned')}>

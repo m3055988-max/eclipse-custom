@@ -82,6 +82,12 @@ pub struct DockSettings {
     pub bounce: bool,
     /// A Start button as the first icon.
     pub show_start: bool,
+    /// "Downloads" and "Recycle Bin" at the end.
+    pub show_folders: bool,
+    /// Time and date as the last icon.
+    pub show_clock: bool,
+    /// Live window previews when hovering a running app.
+    pub previews: bool,
     pub pinned: Vec<DockItem>,
     /// Taskbar pins were copied once (only on the first start of the dock).
     pub pins_imported: bool,
@@ -99,6 +105,9 @@ impl Default for DockSettings {
             show_running: true,
             bounce: true,
             show_start: true,
+            show_folders: true,
+            show_clock: true,
+            previews: true,
             pinned: Vec::new(),
             pins_imported: false,
         }
@@ -147,6 +156,30 @@ pub enum SlotKind {
     Start,
     Pinned,
     Running,
+    /// A shell folder such as Downloads.
+    Folder,
+    Clock,
+}
+
+pub const DOWNLOADS: &str = "shell:Downloads";
+pub const RECYCLE_BIN: &str = "shell:RecycleBinFolder";
+
+/// Localized names of the built-in icons.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SlotNames {
+    pub start: String,
+    pub downloads: String,
+    pub recycle_bin: String,
+}
+
+/// Where a dragged icon would land: the index (within `centers`) whose
+/// center is nearest to the pointer.
+pub fn drop_index(centers: &[f32], along: f32) -> usize {
+    centers
+        .iter()
+        .enumerate()
+        .min_by(|a, b| (a.1 - along).abs().total_cmp(&(b.1 - along).abs()))
+        .map_or(0, |(i, _)| i)
 }
 
 /// One icon in the dock.
@@ -161,14 +194,14 @@ pub struct Slot {
 
 /// Start (optional), pinned apps in their order, then running unpinned apps
 /// in the order they were first seen.
-pub fn slots(settings: &DockSettings, running: &[RunningApp], start_name: &str) -> Vec<Slot> {
+pub fn slots(settings: &DockSettings, running: &[RunningApp], names: &SlotNames) -> Vec<Slot> {
     let mut out = Vec::new();
     if settings.show_start {
         out.push(Slot {
             kind: SlotKind::Start,
             key: "start".into(),
             path: String::new(),
-            name: start_name.into(),
+            name: names.start.clone(),
             windows: Vec::new(),
         });
     }
@@ -201,6 +234,29 @@ pub fn slots(settings: &DockSettings, running: &[RunningApp], start_name: &str) 
                 windows: app.windows.clone(),
             });
         }
+    }
+    if settings.show_folders {
+        for (path, name) in [
+            (DOWNLOADS, &names.downloads),
+            (RECYCLE_BIN, &names.recycle_bin),
+        ] {
+            out.push(Slot {
+                kind: SlotKind::Folder,
+                key: normalize_key(path),
+                path: path.into(),
+                name: name.clone(),
+                windows: Vec::new(),
+            });
+        }
+    }
+    if settings.show_clock {
+        out.push(Slot {
+            kind: SlotKind::Clock,
+            key: "clock".into(),
+            path: String::new(),
+            name: String::new(),
+            windows: Vec::new(),
+        });
     }
     out
 }
@@ -389,6 +445,45 @@ pub fn window_rect(monitor: [i32; 4], position: DockPosition, thickness: i32) ->
 mod tests {
     use super::*;
 
+    fn names() -> SlotNames {
+        SlotNames {
+            start: "Start".into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn extras_come_last_and_can_be_hidden() {
+        let d = DockSettings::default();
+        let s = slots(&d, &[], &names());
+        let kinds: Vec<SlotKind> = s.iter().map(|x| x.kind.clone()).collect();
+        assert_eq!(
+            kinds,
+            vec![
+                SlotKind::Start,
+                SlotKind::Folder,
+                SlotKind::Folder,
+                SlotKind::Clock
+            ]
+        );
+        let bare = DockSettings {
+            show_start: false,
+            show_folders: false,
+            show_clock: false,
+            ..Default::default()
+        };
+        assert!(slots(&bare, &[], &names()).is_empty());
+    }
+
+    #[test]
+    fn drop_index_picks_the_nearest_slot() {
+        let c = [10.0, 70.0, 130.0];
+        assert_eq!(drop_index(&c, 0.0), 0);
+        assert_eq!(drop_index(&c, 95.0), 1);
+        assert_eq!(drop_index(&c, 500.0), 2);
+        assert_eq!(drop_index(&[], 5.0), 0);
+    }
+
     fn metrics() -> Metrics {
         Metrics::new(&DockSettings::default(), 1.0)
     }
@@ -442,13 +537,15 @@ mod tests {
                 name: "Edge".into(),
                 target: r"C:\Program Files\Edge\msedge.exe".into(),
             }],
+            show_folders: false,
+            show_clock: false,
             ..Default::default()
         };
         let running = [
             app(r"C:\Program Files\Edge\msedge.exe", &[1, 2]),
             app(r"C:\Tools\notepad.exe", &[3]),
         ];
-        let s = slots(&d, &running, "Start");
+        let s = slots(&d, &running, &names());
         assert_eq!(s.len(), 3);
         assert_eq!(s[0].kind, SlotKind::Start);
         assert_eq!(s[1].kind, SlotKind::Pinned);
@@ -461,7 +558,7 @@ mod tests {
             show_start: false,
             ..d
         };
-        assert_eq!(slots(&hidden, &running, "Start").len(), 1);
+        assert_eq!(slots(&hidden, &running, &names()).len(), 1);
     }
 
     #[test]

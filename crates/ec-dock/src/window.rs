@@ -10,14 +10,17 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
-use windows::Win32::UI::Input::KeyboardAndMouse::{TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow,
     RegisterClassW, SetForegroundWindow, SetWindowPos, ShowWindow, TrackPopupMenu, HWND_TOPMOST,
     MF_GRAYED, MF_SEPARATOR, MF_STRING, SWP_NOACTIVATE, SW_HIDE, SW_SHOWNOACTIVATE,
     TPM_BOTTOMALIGN, TPM_NONOTIFY, TPM_RETURNCMD, WM_APP, WM_DISPLAYCHANGE, WM_DPICHANGED,
-    WM_LBUTTONUP, WM_MBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONUP, WM_SETTINGCHANGE, WNDCLASSW,
-    WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONUP, WM_SETTINGCHANGE,
+    WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_POPUP,
 };
 
 const CLASS_NAME: PCWSTR = w!("EclipseCustomDock");
@@ -31,12 +34,17 @@ const ABN_FULLSCREENAPP: usize = 2;
 pub enum Input {
     Move(i32, i32),
     Leave,
+    Down(i32, i32),
     Left(i32, i32),
     Middle(i32, i32),
     Right(i32, i32),
     /// Monitors, DPI or work area changed.
     Layout,
     Fullscreen(bool),
+    PreviewEnter,
+    PreviewLeave,
+    /// Client coordinates inside the preview window.
+    PreviewClick(i32, i32),
 }
 
 thread_local! {
@@ -48,7 +56,7 @@ pub fn take_input() -> Vec<Input> {
     INPUT.with(|q| std::mem::take(&mut *q.borrow_mut()))
 }
 
-fn push(i: Input) {
+pub(crate) fn push(i: Input) {
     INPUT.with(|q| q.borrow_mut().push(i));
 }
 
@@ -80,7 +88,17 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             push(Input::Leave);
             LRESULT(0)
         }
+        WM_LBUTTONDOWN => {
+            // Capture so dragging an icon keeps reporting outside the dock.
+            // SAFETY: our own window.
+            unsafe { SetCapture(hwnd) };
+            let (x, y) = xy(lparam);
+            push(Input::Down(x, y));
+            LRESULT(0)
+        }
         WM_LBUTTONUP => {
+            // SAFETY: releases our own capture.
+            let _ = unsafe { ReleaseCapture() };
             let (x, y) = xy(lparam);
             push(Input::Left(x, y));
             LRESULT(0)

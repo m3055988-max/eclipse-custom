@@ -39,6 +39,8 @@ fn labels(settings: &Settings) -> DockLabels {
         close_window: tr(l, Key::DockCloseWindow).into(),
         close_all: tr(l, Key::DockCloseAll).into(),
         settings: tr(l, Key::DockSettings).into(),
+        downloads: tr(l, Key::DockDownloads).into(),
+        recycle_bin: tr(l, Key::DockRecycleBin).into(),
     }
 }
 
@@ -55,6 +57,18 @@ fn on_event<R: Runtime>(app: &AppHandle<R>, event: DockEvent) {
             s.dock
                 .pinned
                 .retain(|i| ec_core::dock::normalize_key(&i.path) != key);
+        }),
+        DockEvent::Reorder(order) => state.update_settings(|s| {
+            let key = |p: &str| ec_core::dock::normalize_key(p);
+            let mut pinned = std::mem::take(&mut s.dock.pinned);
+            let mut sorted = Vec::new();
+            for path in &order {
+                if let Some(i) = pinned.iter().position(|it| key(&it.path) == key(path)) {
+                    sorted.push(pinned.remove(i));
+                }
+            }
+            sorted.extend(pinned);
+            s.dock.pinned = sorted;
         }),
         DockEvent::ImportPins(items) => state.update_settings(|s| {
             if !s.dock.pins_imported {
