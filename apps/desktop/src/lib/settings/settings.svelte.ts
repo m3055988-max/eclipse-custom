@@ -9,6 +9,7 @@ import {
   type AppModule,
   type CursorSetInfo,
   type DiscordSettings,
+  type DockSettings,
   type DiscordStatus,
   type FieldError,
   type Preset,
@@ -59,6 +60,8 @@ class SettingsState {
         await this.loadStartup();
         await listen<DiscordStatus>('discord-status', (e) => (this.discordStatus = e.payload));
         await this.loadDiscordStatus();
+        // The dock and tray change settings too (pins, toggles).
+        await listen<Settings>('settings-changed', (e) => (this.value = e.payload));
       } catch (e) {
         this.error = String(e);
       }
@@ -253,6 +256,10 @@ class SettingsState {
     } catch {
       return null;
     }
+  }
+
+  updateDock(patch: Partial<DockSettings>): Promise<void> {
+    return this.update({ dock: { ...this.value.dock, ...patch } });
   }
 
   updateDiscord(patch: Partial<DiscordSettings>): Promise<void> {

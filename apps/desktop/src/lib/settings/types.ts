@@ -34,6 +34,7 @@ export interface Settings {
   seasonalCursors: boolean;
   seasonCursorSets: Record<Season, string>;
   discord: DiscordSettings;
+  dock: DockSettings;
 }
 
 export type ActivityKind = 'playing' | 'listening' | 'watching' | 'competing';
@@ -53,6 +54,31 @@ export interface PresetButton {
 }
 
 /** Mirrors `ec_core::presence::Preset`. */
+export type DockPosition = 'bottom' | 'left' | 'right';
+export const DOCK_POSITIONS: readonly DockPosition[] = ['bottom', 'left', 'right'];
+
+/** Mirrors `ec_core::dock::DockItem`. */
+export interface DockItem {
+  path: string;
+  name: string;
+  target: string;
+}
+
+/** Mirrors `ec_core::dock::DockSettings`. */
+export interface DockSettings {
+  enabled: boolean;
+  position: DockPosition;
+  iconSize: number;
+  magnification: number;
+  autohideTaskbar: boolean;
+  reserveSpace: boolean;
+  showRunning: boolean;
+  bounce: boolean;
+  showStart: boolean;
+  pinned: DockItem[];
+  pinsImported: boolean;
+}
+
 export type StatusDisplay = 'name' | 'state' | 'details';
 export const STATUS_DISPLAYS: readonly StatusDisplay[] = ['name', 'state', 'details'];
 
@@ -292,6 +318,19 @@ export const DEFAULT_SETTINGS: Settings = {
   cursorTrail: 'none',
   seasonalCursors: false,
   seasonCursorSets: { winter: 'snow', spring: 'glass', summer: 'eclipse', autumn: 'eclipse' },
+  dock: {
+    enabled: false,
+    position: 'bottom',
+    iconSize: 48,
+    magnification: 160,
+    autohideTaskbar: true,
+    reserveSpace: true,
+    showRunning: true,
+    bounce: true,
+    showStart: true,
+    pinned: [],
+    pinsImported: false,
+  },
   discord: {
     enabled: false,
     customAppId: '',

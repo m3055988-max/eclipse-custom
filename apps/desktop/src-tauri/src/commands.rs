@@ -75,6 +75,7 @@ pub fn update_settings(
     // so the overlay is synced explicitly.
     overlay::sync(&app);
     discord::sync(&app);
+    crate::dock::sync(&app);
     Ok(settings)
 }
 

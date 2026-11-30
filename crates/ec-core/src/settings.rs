@@ -6,6 +6,7 @@
 //! are used. Saving is atomic: write to a temp file, flush, then rename.
 
 use crate::cursors::is_valid_set_id;
+use crate::dock::DockSettings;
 use crate::governor::{is_valid_process_name, normalize_process_name, LoadLevel, PauseRules};
 use crate::presence::{Preset, ScheduleRule, Timer, MAX_PRESETS};
 use crate::seasons::{Season, SeasonChoice};
@@ -17,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Current settings schema version. Bump it together with a step in [`migrate`].
-pub const SCHEMA_VERSION: u32 = 2;
+pub const SCHEMA_VERSION: u32 = 3;
 
 const FILE_NAME: &str = "settings.json";
 
@@ -99,6 +100,9 @@ pub struct Settings {
 
     // Discord Rich Presence (E2, schema v2).
     pub discord: DiscordSettings,
+
+    // Dock (E3, schema v3).
+    pub dock: DockSettings,
 
     /// Fields this version doesn't know (written by a newer version). Kept
     /// and written back unchanged so a downgrade never loses settings.
@@ -303,6 +307,7 @@ impl Default for Settings {
             seasonal_cursors: false,
             season_cursor_sets: SeasonCursorSets::default(),
             discord: DiscordSettings::default(),
+            dock: DockSettings::default(),
             extra: Map::new(),
         }
     }
@@ -335,6 +340,7 @@ impl Settings {
             self.cursor_set = None;
         }
         self.discord.sanitize();
+        self.dock.sanitize();
         let defaults = SeasonCursorSets::default();
         for (value, fallback) in [
             (&mut self.season_cursor_sets.winter, defaults.winter),
@@ -482,12 +488,18 @@ pub type Migration = fn(&mut Map<String, Value>);
 /// Ordered migration steps as `(target version, step)`. Add one entry with
 /// every schema change and bump [`SCHEMA_VERSION`]; never edit old entries.
 /// Version 1 is the initial schema (files without a version are treated as 1).
-pub const MIGRATIONS: &[(u32, Migration)] = &[(2, v2_add_discord)];
+pub const MIGRATIONS: &[(u32, Migration)] = &[(2, v2_add_discord), (3, v3_add_dock)];
 
 /// v1 → v2: Discord Rich Presence settings (module off by default).
 fn v2_add_discord(obj: &mut Map<String, Value>) {
     obj.entry("discord")
         .or_insert_with(|| serde_json::to_value(DiscordSettings::default()).unwrap_or(Value::Null));
+}
+
+/// v2 → v3: the dock (off by default; taskbar pins are imported on first use).
+fn v3_add_dock(obj: &mut Map<String, Value>) {
+    obj.entry("dock")
+        .or_insert_with(|| serde_json::to_value(DockSettings::default()).unwrap_or(Value::Null));
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -714,13 +726,29 @@ mod tests {
         fs::write(store.path(), r#"{"schemaVersion":1,"language":"en"}"#).unwrap();
         let out = store.load().unwrap();
         assert_eq!(out.migrated_from, Some(1));
-        assert_eq!(out.settings.schema_version, 2);
+        assert_eq!(out.settings.schema_version, SCHEMA_VERSION);
         assert_eq!(out.settings.language, Language::En);
         assert!(
             !out.settings.discord.enabled,
             "off until the user turns it on"
         );
         assert_eq!(out.settings.discord.presets.len(), 3);
+    }
+
+    #[test]
+    fn v2_file_migrates_to_v3_with_dock_off() {
+        let (_dir, store) = store();
+        fs::write(
+            store.path(),
+            r#"{"schemaVersion":2,"discord":{"enabled":true}}"#,
+        )
+        .unwrap();
+        let out = store.load().unwrap();
+        assert_eq!(out.migrated_from, Some(2));
+        assert_eq!(out.settings.schema_version, 3);
+        assert!(out.settings.discord.enabled, "v2 data kept");
+        assert!(!out.settings.dock.enabled);
+        assert!(!out.settings.dock.pins_imported);
     }
 
     #[test]
