@@ -21,8 +21,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 /// The app's own Application ID from the Discord Developer Portal (public,
-/// not a secret). Empty until it is created; users can enter their own.
-pub const BUILTIN_APP_ID: &str = "";
+/// not a secret). Users can enter their own in settings.
+pub const BUILTIN_APP_ID: &str = "1577054307608436776";
 
 pub const STATUS_EVENT: &str = "discord-status";
 /// Re-evaluates idle time, the schedule and variables this often.
@@ -266,4 +266,14 @@ pub fn next_preset<R: Runtime>(app: &AppHandle<R>) {
             s.discord.selected = next.to_string();
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builtin_app_id_is_valid() {
+        assert!(is_valid_app_id(BUILTIN_APP_ID));
+    }
 }
