@@ -80,6 +80,10 @@ pub struct DockSettings {
     /// Hide the system taskbar completely while the dock is shown (on top of
     /// auto-hide, so it no longer slides up over the dock).
     pub hide_taskbar: bool,
+    /// The Start button opens Eclipse's own launcher instead of Windows Start.
+    pub launcher: bool,
+    /// A lone Win key press opens the launcher too (Win+<key> unchanged).
+    pub win_key: bool,
     /// Running apps that are not pinned get their own icons.
     pub show_running: bool,
     pub bounce: bool,
@@ -107,6 +111,8 @@ impl Default for DockSettings {
             // Floats over apps; reserving the edge leaves a wallpaper band.
             reserve_space: false,
             hide_taskbar: true,
+            launcher: true,
+            win_key: true,
             show_running: true,
             bounce: true,
             show_start: true,
@@ -446,6 +452,34 @@ pub fn window_rect(monitor: [i32; 4], position: DockPosition, thickness: i32) ->
     appbar_rect(monitor, position, thickness)
 }
 
+/// Launcher search over lower-cased app names: names starting with the query
+/// first, then names with a word starting with it, then any other match.
+/// Order within each group is kept (the list is alphabetical).
+pub fn rank_apps(lower_names: &[&str], query: &str) -> Vec<usize> {
+    let q = query.trim().to_lowercase();
+    if q.is_empty() {
+        return (0..lower_names.len()).collect();
+    }
+    let mut starts = Vec::new();
+    let mut words = Vec::new();
+    let mut contains = Vec::new();
+    for (i, name) in lower_names.iter().enumerate() {
+        if name.starts_with(&q) {
+            starts.push(i);
+        } else if name
+            .split([' ', '-', '.', '(', '_'])
+            .any(|w| w.starts_with(&q))
+        {
+            words.push(i);
+        } else if name.contains(&q) {
+            contains.push(i);
+        }
+    }
+    starts.extend(words);
+    starts.extend(contains);
+    starts
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -666,5 +700,28 @@ mod tests {
         let m = metrics();
         assert!(m.reserved() < m.window_thickness());
         assert_eq!(m.reserved(), (6.0f32 + 48.0 + 2.0 * 10.0).ceil());
+    }
+
+    #[test]
+    fn launcher_search_ranks_prefix_then_word_then_substring() {
+        let names = [
+            "adobe express",
+            "microsoft edge",
+            "notepad",
+            "steam",
+            "team viewer",
+        ];
+        assert_eq!(rank_apps(&names, ""), vec![0, 1, 2, 3, 4]);
+        assert_eq!(rank_apps(&names, "te"), vec![4, 2, 3]);
+        assert_eq!(rank_apps(&names, "vie"), vec![4]);
+        assert_eq!(rank_apps(&names, "  EDGE "), vec![1]);
+        assert_eq!(rank_apps(&names, "ex"), vec![0]);
+        assert!(rank_apps(&names, "zzz").is_empty());
+    }
+
+    #[test]
+    fn launcher_and_win_key_on_by_default() {
+        let d = DockSettings::default();
+        assert!(d.launcher && d.win_key);
     }
 }

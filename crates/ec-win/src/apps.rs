@@ -620,6 +620,101 @@ pub fn notify_tray_settings() {
     }
 }
 
+/// Every app Start knows about (classic and Store), as (name, launch path).
+/// The path is `shell:AppsFolder\<id>`: it launches and gives an icon.
+pub fn all_apps() -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    // SAFETY: COM enumeration of the Apps folder; strings are freed after use.
+    unsafe {
+        let Some(folder) = shell_item("shell:AppsFolder") else {
+            return out;
+        };
+        let Ok(items) = folder.BindToHandler::<_, windows::Win32::UI::Shell::IEnumShellItems>(
+            None::<&windows::Win32::System::Com::IBindCtx>,
+            &windows::Win32::UI::Shell::BHID_EnumItems,
+        ) else {
+            return out;
+        };
+        loop {
+            let mut batch: [Option<IShellItem>; 1] = [None];
+            let mut fetched = 0u32;
+            if items.Next(&mut batch, Some(&mut fetched)).is_err() || fetched == 0 {
+                break;
+            }
+            let Some(item) = batch[0].take() else {
+                break;
+            };
+            let text = |kind| {
+                item.GetDisplayName(kind).ok().map(|p| {
+                    let s = p.to_string().unwrap_or_default();
+                    CoTaskMemFree(Some(p.0 as *const _));
+                    s
+                })
+            };
+            let (Some(name), Some(id)) = (
+                text(SIGDN_NORMALDISPLAY),
+                text(windows::Win32::UI::Shell::SIGDN_PARENTRELATIVEPARSING),
+            ) else {
+                continue;
+            };
+            let lower = name.to_lowercase();
+            // Uninstallers, readmes and web links are clutter in a launcher.
+            if name.trim().is_empty()
+                || lower.contains("uninstall")
+                || lower.starts_with("удал")
+                || id.to_lowercase().ends_with(".url")
+                || id.to_lowercase().ends_with(".txt")
+                || id.to_lowercase().ends_with(".chm")
+                || id.starts_with("http")
+            {
+                continue;
+            }
+            out.push((name, format!("{APPS_FOLDER}{id}")));
+        }
+    }
+    out.sort_by_key(|(n, _)| n.to_lowercase());
+    out.dedup_by(|a, b| a.0.eq_ignore_ascii_case(&b.0));
+    out
+}
+
+/// Runs a program with arguments and no window (e.g. `shutdown.exe /r /t 0`).
+pub fn run_hidden(exe: &str, args: &str) -> bool {
+    // SAFETY: ShellExecute with valid wide strings; result > 32 = success.
+    let result = unsafe {
+        ShellExecuteW(
+            None,
+            &wide("open"),
+            &wide(exe),
+            &wide(args),
+            PCWSTR::null(),
+            windows::Win32::UI::WindowsAndMessaging::SW_HIDE,
+        )
+    };
+    result.0 as usize > 32
+}
+
+/// Brings our own window to the front even when another app holds the
+/// foreground lock (the dock is not the active app when the Win key is used).
+pub fn force_foreground(hwnd: isize) {
+    use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+    let hwnd = HWND(hwnd as *mut _);
+    // SAFETY: thread input is attached only for the duration of the call.
+    unsafe {
+        let front = GetForegroundWindow();
+        let front_thread = GetWindowThreadProcessId(front, None);
+        let me = GetCurrentThreadId();
+        let attach = front_thread != 0 && front_thread != me;
+        if attach {
+            let _ = AttachThreadInput(me, front_thread, true);
+        }
+        let _ = SetForegroundWindow(hwnd);
+        let _ = windows::Win32::UI::Input::KeyboardAndMouse::SetFocus(Some(hwnd));
+        if attach {
+            let _ = AttachThreadInput(me, front_thread, false);
+        }
+    }
+}
+
 /// Window classes of the taskbar on the primary and other monitors.
 const TASKBAR_CLASSES: [&str; 2] = ["Shell_TrayWnd", "Shell_SecondaryTrayWnd"];
 

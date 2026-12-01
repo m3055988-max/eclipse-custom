@@ -45,6 +45,12 @@ fn labels(settings: &Settings) -> DockLabels {
         settings: tr(l, Key::DockSettings).into(),
         downloads: tr(l, Key::DockDownloads).into(),
         recycle_bin: tr(l, Key::DockRecycleBin).into(),
+        search: tr(l, Key::LauncherSearch).into(),
+        all_apps: tr(l, Key::LauncherAllApps).into(),
+        nothing_found: tr(l, Key::LauncherNothing).into(),
+        shut_down: tr(l, Key::LauncherShutDown).into(),
+        restart: tr(l, Key::LauncherRestart).into(),
+        sign_out: tr(l, Key::LauncherSignOut).into(),
     }
 }
 

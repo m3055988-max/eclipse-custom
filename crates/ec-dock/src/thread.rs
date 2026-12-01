@@ -15,10 +15,12 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, POINT, RECT};
+use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
+use windows::Win32::UI::WindowsAndMessaging::PostThreadMessageW;
 use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, GetAncestor, GetCursorPos, GetForegroundWindow, MsgWaitForMultipleObjects,
     PeekMessageW, TranslateMessage, EVENT_OBJECT_SHOW, EVENT_SYSTEM_FOREGROUND,
@@ -154,6 +156,9 @@ struct Shown {
     scale: f32,
     appbar: bool,
     hook: Option<HWINEVENTHOOK>,
+    /// Lone Win key → launcher (only while the dock is on screen); held
+    /// for its lifetime, dropping it removes the hook.
+    _win_key: Option<ec_win::keys::WinKeyHook>,
 }
 
 impl Shown {
@@ -183,6 +188,13 @@ struct State {
     config: Option<DockConfig>,
     shown: Option<Shown>,
     hider: Option<TaskbarHider>,
+    catalog: crate::catalog::Catalog,
+    launcher: Option<crate::launcher::Launcher>,
+    /// When the launcher last closed (a click on Start that closed it by
+    /// deactivation must not reopen it).
+    launcher_closed: Option<Instant>,
+    /// The Start icon on screen, from the last draw.
+    start_screen: Option<[f32; 4]>,
     fullscreen: bool,
     names: HashMap<String, String>,
     running: Vec<RunningApp>,
@@ -232,6 +244,10 @@ pub fn run(rx: Receiver<DockConfig>, thread_id: Arc<AtomicU32>, events: EventSin
         config: None,
         shown: None,
         hider: None,
+        catalog: Default::default(),
+        launcher: None,
+        launcher_closed: None,
+        start_screen: None,
         fullscreen: false,
         names: HashMap::new(),
         running: Vec::new(),
@@ -257,6 +273,13 @@ pub fn run(rx: Receiver<DockConfig>, thread_id: Arc<AtomicU32>, events: EventSin
         loop {
             match rx.try_recv() {
                 Ok(c) => {
+                    if let Some(o) = s.config.as_ref() {
+                        let (a, b) = (&o.settings, &c.settings);
+                        if (a.launcher, a.win_key) != (b.launcher, b.win_key) {
+                            s.launcher = None;
+                            s.shown = None; // recreated with or without the Win key hook
+                        }
+                    }
                     if s.config.as_ref().map(|o| &o.settings) != Some(&c.settings) {
                         s.dirty = true;
                         if let Some(sh) = s.shown.as_mut() {
@@ -284,6 +307,7 @@ pub fn run(rx: Receiver<DockConfig>, thread_id: Arc<AtomicU32>, events: EventSin
 
         let visible = s.config.as_ref().is_some_and(|c| c.visible);
         if !visible {
+            s.launcher = None;
             s.shown = None;
             s.pointer = None;
             pump();
@@ -331,6 +355,23 @@ pub fn run(rx: Receiver<DockConfig>, thread_id: Arc<AtomicU32>, events: EventSin
         for input in window::take_input() {
             s.handle(input);
         }
+        if crate::LAUNCH.swap(false, Ordering::AcqRel) {
+            s.toggle_launcher();
+        }
+        if s.catalog.poll() {
+            if let Some(l) = s.launcher.as_mut() {
+                l.catalog_changed(&s.catalog);
+            }
+        }
+        let mut launcher_busy = false;
+        if let Some(l) = s.launcher.as_mut() {
+            if l.frame(&s.catalog) {
+                launcher_busy = l.animating();
+            } else {
+                s.launcher = None;
+                s.launcher_closed = Some(Instant::now());
+            }
+        }
         if RESCAN.with(|r| r.replace(false)) {
             s.last_scan = None;
         }
@@ -355,8 +396,11 @@ pub fn run(rx: Receiver<DockConfig>, thread_id: Arc<AtomicU32>, events: EventSin
             }
         }
 
-        if animating {
+        if animating || launcher_busy {
             wait(FRAME);
+        } else if s.launcher.is_some() {
+            // Caret blink and icons arriving from the catalog worker.
+            wait(Duration::from_millis(100));
         } else {
             let next = s
                 .last_scan
@@ -410,6 +454,21 @@ impl State {
             )
         };
         window.place(rect);
+        let settings = &self.cfg().settings;
+        let win_key = (settings.launcher && settings.win_key).then(|| {
+            // SAFETY: plain query.
+            let me = unsafe { GetCurrentThreadId() };
+            ec_win::keys::WinKeyHook::spawn(move || {
+                crate::LAUNCH.store(true, Ordering::Release);
+                // SAFETY: wakes the dock thread; harmless if it is gone.
+                unsafe {
+                    let _ = PostThreadMessageW(me, crate::WM_WAKE, WPARAM(0), LPARAM(0));
+                }
+            })
+        });
+        if settings.launcher {
+            self.catalog.refresh();
+        }
         self.shown = Some(Shown {
             window,
             renderer: None,
@@ -418,6 +477,7 @@ impl State {
             scale,
             appbar,
             hook: (!hook.is_invalid()).then_some(hook),
+            _win_key: win_key,
         });
         self.dirty = true;
         self.update_visibility();
@@ -711,6 +771,17 @@ impl State {
             let c0 = base + lift;
             let rect = self.rect(a0, a0 + place.size, c0, c0 + place.size, w, h);
             region_icons.push(rect);
+            if slot.kind == SlotKind::Start {
+                if let Some(sh) = self.shown.as_ref() {
+                    let (ox, oy) = (sh.rect[0] as f32, sh.rect[1] as f32);
+                    self.start_screen = Some([
+                        rect.left + ox,
+                        rect.top + oy,
+                        rect.right + ox,
+                        rect.bottom + oy,
+                    ]);
+                }
+            }
             let running = !slot.windows.is_empty();
             let in_front = self.front.is_some_and(|f| slot.windows.contains(&f));
             let dot = self.to_window(place.center, m.margin + m.pad * 0.45, w, h);
@@ -866,6 +937,7 @@ impl State {
                 }
                 self.relayout();
             }
+            Input::Launcher(i) => self.launcher_input(i),
             Input::Fullscreen(on) => {
                 self.fullscreen = on;
                 self.update_visibility();
@@ -953,7 +1025,13 @@ impl State {
             return;
         };
         match slot.kind {
-            SlotKind::Start => apps::open_start_menu(),
+            SlotKind::Start => {
+                if self.cfg().settings.launcher {
+                    self.toggle_launcher();
+                } else {
+                    apps::open_start_menu();
+                }
+            }
             SlotKind::Clock => {
                 apps::launch("ms-actioncenter:");
             }
@@ -972,6 +1050,61 @@ impl State {
                 };
                 apps::activate_or_minimize(target);
                 self.last_scan = None;
+            }
+        }
+    }
+
+    fn toggle_launcher(&mut self) {
+        if let Some(l) = self.launcher.as_mut() {
+            l.close();
+            return;
+        }
+        // The click on Start deactivated (and so closed) the launcher just now.
+        if self
+            .launcher_closed
+            .is_some_and(|t| t.elapsed() < Duration::from_millis(250))
+        {
+            return;
+        }
+        let Some(sh) = self.shown.as_ref() else {
+            return;
+        };
+        let from = self.start_screen.unwrap_or_else(|| {
+            let [l, t, r, b] = sh.rect;
+            let cx = (l + r) as f32 / 2.0;
+            [cx - 20.0, t as f32, cx + 20.0, b as f32]
+        });
+        self.catalog.refresh();
+        match crate::launcher::Launcher::open(
+            from,
+            sh.monitor,
+            self.position(),
+            sh.scale,
+            self.cfg().labels.clone(),
+            &self.catalog,
+        ) {
+            Ok(l) => self.launcher = Some(l),
+            Err(e) => log::warn!("dock: launcher failed to open: {e}"),
+        }
+    }
+
+    fn launcher_input(&mut self, input: crate::launcher::LauncherInput) {
+        use crate::launcher::Action;
+        let Some(l) = self.launcher.as_mut() else {
+            return;
+        };
+        match l.handle(input, &self.catalog) {
+            Action::None => {}
+            Action::Close => l.close(),
+            Action::Launch(path) => {
+                if !apps::launch(&path) {
+                    log::warn!("launcher: could not open {path}");
+                }
+                l.close();
+            }
+            Action::Run(exe, args) => {
+                l.close();
+                apps::run_hidden(exe, args);
             }
         }
     }
