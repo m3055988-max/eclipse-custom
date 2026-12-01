@@ -1,4 +1,4 @@
-//! `cargo run -p ec-dock --example demo -- [seconds] [reserve]`: shows the
+//! `cargo run -p ec-dock --example dock_demo -- [seconds] [reserve]`: shows the
 //! dock with the taskbar's pins. Without `reserve` nothing system-wide changes.
 
 use ec_core::dock::{DockItem, DockSettings};

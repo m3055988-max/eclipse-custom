@@ -36,6 +36,14 @@ jobs:
             throw "tag $env:GITHUB_REF_NAME does not match tauri.conf.json version $version"
           }
 
+      - name: Updater signing key is set
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
+            throw "repository secret TAURI_SIGNING_PRIVATE_KEY is missing (see docs/RELEASING.md)"
+          }
+
       - name: Install frontend dependencies
         working-directory: apps/desktop
         run: npm ci
@@ -76,6 +84,22 @@ jobs:
               }
             }
           } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8NoBOM "$dir/latest.json"
-          gh release create $env:GITHUB_REF_NAME --draft --generate-notes `
+          # Release notes: this version's section of CHANGELOG.md, else GitHub's generated notes.
+          $lines = Get-Content CHANGELOG.md -Encoding utf8
+          $start = [Array]::FindIndex($lines, [Predicate[string]]{ param($l) $l.StartsWith("## [$version]") })
+          $notes = @()
+          if ($start -ge 0) {
+            for ($i = $start + 1; $i -lt $lines.Count; $i++) {
+              if ($lines[$i] -match "^## |^---") { break }
+              $notes += $lines[$i]
+            }
+          }
+          if ($notes.Count -gt 0) {
+            ($notes -join "`n").Trim() | Set-Content -Encoding utf8NoBOM "$dir/notes.md"
+            $notesArg = @("--notes-file", "$dir/notes.md")
+          } else {
+            $notesArg = @("--generate-notes")
+          }
+          gh release create $env:GITHUB_REF_NAME --draft @notesArg `
             --title "Eclipse Custom $env:GITHUB_REF_NAME" `
             "$dir/$name" "$dir/$name.sha256" "$dir/latest.json"

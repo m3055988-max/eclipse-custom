@@ -7,14 +7,18 @@ Eclipse Custom — один процесс `eclipse-custom.exe`:
 ```
 eclipse-custom.exe
 ├─ UI (WebView2, Svelte)  ⇄  Tauri commands / events  ⇄  Core (Rust)
-│                                                      ├─ Settings        — ec-core::settings        [срез 1 ✔]
-│                                                      ├─ Tray, autostart, single instance            [срез 1 ✔]
-│                                                      ├─ Governor (FPS, «Нагрузка», пауза)          [срез 2 ✔] ec-core::governor + src-tauri/governor.rs
-│                                                      ├─ System watcher (поток Win32)               [срез 2 ✔] ec-win
-│                                                      ├─ Hotkey Ctrl+Alt+E                           [срез 2 ✔]
-│                                                      ├─ State Journal (бэкап и откат твиков)        [срез 4–5]
-│                                                      ├─ Overlay engine (DComp + D2D, по монитору)   [срез 3 ✔] ec-overlay + ec-core::particles
-│                                                      └─ Cursor service                              [срез 4]
+│                                                      ├─ Settings + миграции        — ec-core::settings
+│                                                      ├─ Tray, autostart, single instance, --quit / --uninstall
+│                                                      ├─ Governor (FPS, «Нагрузка», пауза)    — ec-core::governor + src-tauri/governor.rs
+│                                                      ├─ System watcher (поток Win32)         — ec-win::watcher
+│                                                      ├─ State Journal (бэкап и откат твиков)  — ec-core::journal
+│                                                      ├─ Overlay engine (сезоны, след)        — ec-overlay (поток)
+│                                                      ├─ Cursor service                       — src-tauri/cursors.rs + ec-win::cursors
+│                                                      ├─ Discord RPC                          — ec-discord (поток)
+│                                                      ├─ Dock + «Пуск» + хук Win              — ec-dock (поток), ec-win::keys (поток)
+│                                                      ├─ Виджет Discord                       — ec-dock::widget (поток)
+│                                                      ├─ Стекло окон                          — ec-win::glass
+│                                                      └─ Updater                              — tauri-plugin-updater
 └─ Tray icon
 ```
 
@@ -29,8 +33,10 @@ eclipse-custom.exe
 |---|---|
 | Настройки | `%APPDATA%\EclipseCustom\settings.json` |
 | Битые настройки (если были) | `%APPDATA%\EclipseCustom\settings.corrupt-<unix-время>.json` |
-| Бэкапы системных значений | `%APPDATA%\EclipseCustom\backups\` (срез 4) |
-| Контент-пакеты | `%APPDATA%\EclipseCustom\packs\` (срез 4) |
+| Журнал системных изменений | `%APPDATA%\EclipseCustom\backups\journal.json` |
+| Сессии (сбои, карантин) | `%APPDATA%\EclipseCustom\session.json` |
+| Лог | `%LOCALAPPDATA%\EclipseCustom\logs\eclipse.log` |
+| Установленные и импортированные курсоры | `%LOCALAPPDATA%\EclipseCustom\cursors\` |
 
 ### Настройки (`crates/ec-core/src/settings.rs`)
 
@@ -142,3 +148,40 @@ governor (игра) ──┼─▶ discord::sync ─▶ presence::decide ─▶
 - **Протокол** (`ec-discord::protocol`): кадр `[op u32 LE][len u32 LE][JSON]`, handshake `{v:1, client_id}`, `SET_ACTIVITY` с `pid` и `nonce`, ping; тесты на фейковом канале.
 - **Сервис** (`src-tauri/src/discord.rs`): `DiscordService` в состоянии приложения, событие `discord-status` → UI, модуль `Module::Discord` в карантине сбоев, очистка статуса при выходе и «Сбросить всё».
 - **Application ID**: встроенный `BUILTIN_APP_ID` или свой из настроек (17–20 цифр). Без ID статус «нужен Application ID», подключения нет.
+
+## Док (E3a–E3c)
+
+```
+settings.dock ─┐   ec-win::watcher (активное окно, полноэкранность)
+governor ──────┼─▶ src-tauri/dock.rs ─▶ DockConfig ─mpsc─▶ поток ec-dock (thread.rs)
+               │                                            ├─ окно дока: DComp + D2D (render.rs), регион окна для кликов
+               │                                            ├─ превью окон: DWM-миниатюры (preview.rs)
+               │                                            ├─ «Пуск» (launcher.rs) + каталог программ (catalog.rs, свой поток)
+               │                                            └─ TaskbarHider: скрытие Shell_TrayWnd / Shell_SecondaryTrayWnd
+DockEvent (закрепить, открыть приложение, настройки…) ◀────┘
+```
+
+- **Модель** (`ec-core::dock`): настройки, раскладка значков, увеличение, подпрыгивание, перетаскивание (`drop_index`), поиск в «Пуске» (`rank_apps`), выбор монитора (`edge_monitor`); всё без Windows и покрыто тестами.
+- **Рисование**: только во время анимации, раз в секунду и по событию смены активного окна (ADR-0063). Общий модуль `gfx.rs` (стекло, градиенты, логотип) — для дока, «Пуска» и виджета.
+- **Панель задач** (ADR-0076): `ShowWindow(SW_HIDE)` для окон панели, хук `EVENT_OBJECT_SHOW` по процессу Проводника возвращает скрытие после перезапуска Проводника; `TaskbarAl` и автоскрытие — через журнал (область `taskbar`). Возврат — выключение дока, выход, «Сбросить всё», `--uninstall`, следующий запуск после сбоя.
+- **«Пуск»** (ADR-0079): `shell:AppsFolder` (обычные программы и Store) собирает рабочий поток, значки — там же. Окно `WS_POPUP` + `WS_EX_NOREDIRECTIONBITMAP`, системный акрил `DWMSBT_TRANSIENTWINDOW`, анимация «вырастает из значка».
+- **Клавиша Win** (ADR-0080, `ec-win::keys`): `WH_KEYBOARD_LL` в своём потоке, только пока док на экране. Win придерживается; сочетание Win+клавиша переигрывается через `SendInput`; одиночное Win открывает «Пуск». Если системный «Пуск» всё же открылся (сборки 26xxx), в течение 1,5 с он закрывается (`Esc`), фокус возвращается.
+- **Мониторы** (ADR-0082): список мониторов (основной первым), курсор у края дока другого монитора 350 мс — док переезжает.
+- Ручная проверка без приложения: `cargo run -p ec-dock --example dock_demo -- 30`.
+
+## Виджет Discord (ADR-0081)
+
+- Своё окно на отдельном потоке (`ec-dock::widget`), `WS_EX_NOACTIVATE`, без фокуса; карточка 340×108 в выбранном углу, нижние углы оставляют место доку.
+- Данные — та же активность, что ушла в Discord (`ec-core::presence::widget_card`); `src-tauri/widget.rs::sync` вызывается при каждом изменении статуса Discord и в игре скрывает виджет.
+- Клик — следующий пресет, правый клик — меню пресетов, «Настройки Discord», «Скрыть виджет».
+
+## Стекло окон (E4) и Windhawk (E5)
+
+- `ec-win::glass`: `DwmSetWindowAttribute(DWMWA_SYSTEMBACKDROP_TYPE)` и тёмный заголовок для окон Проводника и выбранных программ; откат — `DWMSBT_AUTO` (ADR-0070). Никаких инъекций в чужие процессы.
+- Windhawk только обнаруживается; приложение открывает его и страницы модов, ничего не ставит само (ADR-0071).
+
+## Установщик и обновления (срез 6)
+
+- **NSIS** (`src-tauri/installer-hooks.nsh`): перед установкой поверх — `eclipse-custom.exe --quit` и ожидание освобождения exe; перед удалением — `--uninstall` (работающая копия или новая): автозапуск, док, стекло, Discord, курсоры откатываются (`maintenance::uninstall_cleanup`). Галочка «Удалить данные» стирает `%APPDATA%` и `%LOCALAPPDATA%\EclipseCustom`.
+- **Обновления** (`src-tauri/updater.rs`, ADR-0075): `tauri-plugin-updater`, манифест `releases/latest/download/latest.json`, подпись minisign (открытый ключ в `tauri.conf.json`). Проверка только при включённой настройке или по кнопке. Перед установкой — `prepare_exit()` (тот же чистый выход с откатом), затем пассивный установщик.
+- **Релиз**: тег `vX.Y.Z` → `.github/workflows/release.yml` → черновик релиза; см. [RELEASING.md](RELEASING.md).
