@@ -35,6 +35,7 @@ export interface Settings {
   seasonCursorSets: Record<Season, string>;
   discord: DiscordSettings;
   dock: DockSettings;
+  glass: GlassSettings;
 }
 
 export type ActivityKind = 'playing' | 'listening' | 'watching' | 'competing';
@@ -54,6 +55,18 @@ export interface PresetButton {
 }
 
 /** Mirrors `ec_core::presence::Preset`. */
+export type GlassKind = 'mica' | 'acrylic' | 'tabbed';
+export const GLASS_KINDS: readonly GlassKind[] = ['acrylic', 'mica', 'tabbed'];
+
+/** Mirrors `ec_core::glass::GlassSettings`. */
+export interface GlassSettings {
+  enabled: boolean;
+  kind: GlassKind;
+  dark: boolean;
+  extendFrame: boolean;
+  apps: string[];
+}
+
 export type DockPosition = 'bottom' | 'left' | 'right';
 export const DOCK_POSITIONS: readonly DockPosition[] = ['bottom', 'left', 'right'];
 
@@ -321,6 +334,13 @@ export const DEFAULT_SETTINGS: Settings = {
   cursorTrail: 'none',
   seasonalCursors: false,
   seasonCursorSets: { winter: 'snow', spring: 'glass', summer: 'eclipse', autumn: 'eclipse' },
+  glass: {
+    enabled: false,
+    kind: 'acrylic',
+    dark: true,
+    extendFrame: false,
+    apps: ['explorer.exe'],
+  },
   dock: {
     enabled: false,
     position: 'bottom',

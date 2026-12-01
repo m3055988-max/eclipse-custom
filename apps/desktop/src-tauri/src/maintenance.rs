@@ -48,6 +48,7 @@ pub fn reset_all<R: Runtime>(app: &AppHandle<R>) -> Result<Settings, String> {
     hotkey::apply_discord(app, settings.discord.hotkey_enabled);
     crate::discord::sync(app);
     crate::dock::sync(app);
+    crate::glass::sync(app);
     log::info!("reset: settings reset");
 
     // 3. Everything the journal knows about (cursor scheme and size); this

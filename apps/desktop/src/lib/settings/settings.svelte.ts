@@ -10,6 +10,7 @@ import {
   type CursorSetInfo,
   type DiscordSettings,
   type DockSettings,
+  type GlassSettings,
   type DiscordStatus,
   type FieldError,
   type Preset,
@@ -256,6 +257,10 @@ class SettingsState {
     } catch {
       return null;
     }
+  }
+
+  updateGlass(patch: Partial<GlassSettings>): Promise<void> {
+    return this.update({ glass: { ...this.value.glass, ...patch } });
   }
 
   updateDock(patch: Partial<DockSettings>): Promise<void> {
