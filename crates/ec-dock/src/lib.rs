@@ -9,10 +9,12 @@
 #![cfg(windows)]
 
 mod catalog;
+mod gfx;
 mod launcher;
 mod preview;
 mod render;
 mod thread;
+pub mod widget;
 mod window;
 
 use ec_core::dock::{DockItem, DockSettings};

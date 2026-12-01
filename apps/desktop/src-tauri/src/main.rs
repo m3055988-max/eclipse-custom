@@ -17,6 +17,7 @@ mod session;
 mod state;
 mod tray;
 mod updater;
+mod widget;
 mod window;
 
 use ec_core::journal::JournalStore;
@@ -125,6 +126,7 @@ fn main() {
             app.manage(overlay::OverlayService::spawn());
             app.manage(discord::DiscordService::spawn(app.handle().clone()));
             app.manage(dock::DockService::spawn(app.handle().clone()));
+            app.manage(widget::WidgetService::spawn(app.handle().clone()));
             app.manage(glass::GlassService::spawn());
 
             if std::env::args().any(|a| a == UNINSTALL_ARG) {
