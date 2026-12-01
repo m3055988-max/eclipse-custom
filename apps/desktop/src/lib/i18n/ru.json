@@ -450,6 +450,25 @@
     "add": "Добавить",
     "addLabel": "Имя программы, например notepad.exe",
     "fullTitle": "Полное стекло и «Пуск»",
-    "full": "Полностью прозрачный Проводник и меню «Пуск» Windows не даёт сделать публичным API. Это будет через Windhawk: Eclipse Custom найдёт его и предложит готовые темы."
+    "full": "Полностью прозрачный Проводник и меню «Пуск» Windows не даёт сделать публичным API. Это будет через Windhawk: Eclipse Custom найдёт его и предложит готовые темы.",
+    "windhawk": {
+      "found": "Windhawk установлен.",
+      "missing": "Windhawk не найден.",
+      "open": "Открыть Windhawk",
+      "get": "Скачать Windhawk (windhawk.net)",
+      "modPage": "Страница мода",
+      "copy": "Скопировать название темы",
+      "copied": "Скопировано",
+      "mods": {
+        "start-menu-styler": "Меню «Пуск»: Windows 11 Start Menu Styler",
+        "explorer-styler": "Проводник: Windows 11 File Explorer Styler"
+      },
+      "steps": {
+        "0": "Установите Windhawk с windhawk.net (бесплатный, открытый код).",
+        "1": "В Windhawk найдите мод из списка выше и нажмите Install.",
+        "2": "Откройте вкладку Settings мода и в поле Theme выберите тему — например, скопированную здесь.",
+        "3": "Нажмите Save. Отключить всё можно кнопкой Disable в Windhawk — Eclipse Custom в его настройки ничего не пишет."
+      }
+    }
   }
 }

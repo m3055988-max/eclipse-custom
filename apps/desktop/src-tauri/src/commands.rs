@@ -150,6 +150,36 @@ pub fn get_resource_usage(app: AppHandle) -> maintenance::Usage {
     app.state::<maintenance::UsageMeter>().sample()
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindhawkStatus {
+    pub installed: bool,
+}
+
+#[tauri::command]
+pub fn get_windhawk_status() -> WindhawkStatus {
+    WindhawkStatus {
+        installed: ec_win::glass::windhawk_path().is_some(),
+    }
+}
+
+/// Opens Windhawk, or one of a fixed set of web pages (never an arbitrary URL).
+#[tauri::command]
+pub fn open_windhawk(target: String) -> Result<(), String> {
+    let path = match target.as_str() {
+        "app" => ec_win::glass::windhawk_path().ok_or("Windhawk is not installed")?,
+        "site" => "https://windhawk.net/".into(),
+        "start-menu-styler" => "https://windhawk.net/mods/windows-11-start-menu-styler".into(),
+        "explorer-styler" => "https://windhawk.net/mods/windows-11-file-explorer-styler".into(),
+        _ => return Err("unknown target".into()),
+    };
+    if ec_win::apps::launch(&path) {
+        Ok(())
+    } else {
+        Err(format!("could not open {path}"))
+    }
+}
+
 #[tauri::command]
 pub fn get_discord_status(app: AppHandle) -> discord::UiStatus {
     discord::ui_status(&app)

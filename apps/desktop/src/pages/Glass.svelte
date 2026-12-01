@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { Plus, X } from '@lucide/svelte';
+  import { Copy, ExternalLink, Plus, X } from '@lucide/svelte';
+  import { invoke, isTauri } from '@tauri-apps/api/core';
+  import { onMount } from 'svelte';
   import Card from '../lib/components/Card.svelte';
   import Segmented from '../lib/components/Segmented.svelte';
   import SettingRow from '../lib/components/SettingRow.svelte';
@@ -11,6 +13,36 @@
   let g = $derived(settings.value.glass);
   let newApp = $state('');
   let valid = $derived(/^[^\\/:*?"<>|]+\.exe$/i.test(newApp.trim()));
+
+  let windhawk = $state<boolean | null>(null);
+  let copied = $state<string | null>(null);
+
+  // Built-in themes of the two styler mods (checked against their sources:
+  // Start Menu Styler 1.8, File Explorer Styler 1.7.2).
+  const MODS = [
+    { id: 'start-menu-styler', themes: ['WindowGlass', 'TranslucentStartMenu', 'TintedGlass'] },
+    { id: 'explorer-styler', themes: ['WindowGlass', 'Translucent Explorer11', 'TintedGlass'] },
+  ] as const;
+
+  onMount(async () => {
+    windhawk = isTauri()
+      ? (await invoke<{ installed: boolean }>('get_windhawk_status')).installed
+      : false;
+  });
+
+  function open(target: string) {
+    if (isTauri()) invoke('open_windhawk', { target }).catch(() => {});
+  }
+
+  async function copy(theme: string) {
+    try {
+      await navigator.clipboard.writeText(theme);
+      copied = theme;
+      setTimeout(() => (copied = null), 1500);
+    } catch {
+      copied = null;
+    }
+  }
 
   function add() {
     const name = newApp.trim().toLowerCase();
@@ -90,6 +122,47 @@
 
   <Card title={t('glass.fullTitle')}>
     <p class="hint">{t('glass.full')}</p>
+    <p class="status" class:ok={windhawk}>
+      {windhawk === null ? '…' : windhawk ? t('glass.windhawk.found') : t('glass.windhawk.missing')}
+    </p>
+    <div class="row">
+      {#if windhawk}
+        <button type="button" class="secondary" onclick={() => open('app')}>
+          <ExternalLink size={14} strokeWidth={2} aria-hidden="true" />{t('glass.windhawk.open')}
+        </button>
+      {:else}
+        <button type="button" class="secondary" onclick={() => open('site')}>
+          <ExternalLink size={14} strokeWidth={2} aria-hidden="true" />{t('glass.windhawk.get')}
+        </button>
+      {/if}
+    </div>
+    {#each MODS as mod (mod.id)}
+      <div class="mod">
+        <div class="mod-head">
+          <strong>{t(`glass.windhawk.mods.${mod.id}`)}</strong>
+          <button type="button" class="link" onclick={() => open(mod.id)}>
+            {t('glass.windhawk.modPage')}
+          </button>
+        </div>
+        <div class="themes">
+          {#each mod.themes as theme (theme)}
+            <button
+              type="button"
+              class="chip"
+              onclick={() => copy(theme)}
+              title={t('glass.windhawk.copy')}
+            >
+              <Copy size={12} strokeWidth={2} aria-hidden="true" />{copied === theme
+                ? t('glass.windhawk.copied')
+                : theme}
+            </button>
+          {/each}
+        </div>
+      </div>
+    {/each}
+    <ol class="steps">
+      {#each [0, 1, 2, 3] as i (i)}<li>{t(`glass.windhawk.steps.${i}`)}</li>{/each}
+    </ol>
   </Card>
 </div>
 
@@ -123,6 +196,54 @@
     justify-content: space-between;
     padding: 6px 4px;
     border-bottom: 1px solid var(--line);
+  }
+  .status {
+    margin-top: 10px;
+    color: var(--muted);
+  }
+  .status.ok {
+    color: var(--success);
+  }
+  .row {
+    margin-top: 8px;
+  }
+  .mod {
+    margin-top: 14px;
+  }
+  .mod-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .link {
+    border: 0;
+    background: none;
+    color: var(--corona);
+    cursor: pointer;
+  }
+  .themes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface-3);
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .steps {
+    margin: 14px 0 0;
+    padding-left: 20px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.7;
   }
   .add {
     display: flex;
