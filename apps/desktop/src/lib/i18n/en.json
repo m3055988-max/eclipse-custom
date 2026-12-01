@@ -445,7 +445,13 @@
     "launcher": "Eclipse Start",
     "launcherHint": "The Start button in the dock opens a glass panel with search and every app — it grows right out of the dock.",
     "winKey": "Open with the Win key",
-    "winKeyHint": "A lone Win press opens Eclipse Start; Win+E, Win+D, Win+L and other shortcuts work as usual. Only while the dock is on screen — in fullscreen games Win behaves as in Windows."
+    "winKeyHint": "A lone Win press opens Eclipse Start; Win+E, Win+D, Win+L and other shortcuts work as usual. Only while the dock is on screen — in fullscreen games Win behaves as in Windows.",
+    "monitor": "Monitor",
+    "monitorHint": "Like macOS: rest the cursor at another monitor’s edge and the dock moves there.",
+    "monitors": {
+      "follow": "Follow the cursor",
+      "primary": "Primary"
+    }
   },
   "glass": {
     "title": "Glass",

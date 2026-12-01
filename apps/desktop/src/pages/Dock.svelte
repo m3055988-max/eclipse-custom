@@ -7,7 +7,12 @@
   import Toggle from '../lib/components/Toggle.svelte';
   import { t } from '../lib/i18n/i18n.svelte';
   import { settings } from '../lib/settings/settings.svelte';
-  import { DOCK_POSITIONS, type DockPosition } from '../lib/settings/types';
+  import {
+    DOCK_MONITORS,
+    DOCK_POSITIONS,
+    type DockMonitor,
+    type DockPosition,
+  } from '../lib/settings/types';
 
   let d = $derived(settings.value.dock);
 
@@ -40,6 +45,14 @@
         value={d.position}
         options={DOCK_POSITIONS.map((v) => ({ value: v, label: t(`dock.positions.${v}`) }))}
         onchange={(v: DockPosition) => settings.updateDock({ position: v })}
+      />
+    </SettingRow>
+    <SettingRow id="dock-monitor" title={t('dock.monitor')} hint={t('dock.monitorHint')}>
+      <Segmented
+        labelledby="dock-monitor"
+        value={d.monitor}
+        options={DOCK_MONITORS.map((v) => ({ value: v, label: t(`dock.monitors.${v}`) }))}
+        onchange={(v: DockMonitor) => settings.updateDock({ monitor: v })}
       />
     </SettingRow>
     <RangeSlider

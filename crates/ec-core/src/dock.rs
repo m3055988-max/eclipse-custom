@@ -13,6 +13,21 @@ pub const MAX_PINNED: usize = 48;
 /// Prefix of a packaged (Store) app's launch path.
 pub const APPS_FOLDER: &str = r"shell:AppsFolder\";
 
+/// Monitor choice for the dock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DockMonitor {
+    /// Always the primary monitor.
+    Primary,
+    /// Like macOS: rest the cursor on another monitor's dock edge and the dock
+    /// moves there.
+    #[default]
+    Follow,
+}
+
+/// How long the cursor must rest on another monitor's edge before the dock moves.
+pub const EDGE_DWELL_MS: u64 = 350;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum DockPosition {
@@ -84,6 +99,8 @@ pub struct DockSettings {
     pub launcher: bool,
     /// A lone Win key press opens the launcher too (Win+<key> unchanged).
     pub win_key: bool,
+    /// Which monitor the dock lives on.
+    pub monitor: DockMonitor,
     /// Running apps that are not pinned get their own icons.
     pub show_running: bool,
     pub bounce: bool,
@@ -113,6 +130,7 @@ impl Default for DockSettings {
             hide_taskbar: true,
             launcher: true,
             win_key: true,
+            monitor: DockMonitor::Follow,
             show_running: true,
             bounce: true,
             show_start: true,
@@ -480,6 +498,25 @@ pub fn rank_apps(lower_names: &[&str], query: &str) -> Vec<usize> {
     starts
 }
 
+/// The monitor whose dock edge the cursor is touching (within 2 px), if any.
+/// `monitors` are [left, top, right, bottom] screen rectangles.
+pub fn edge_monitor(
+    monitors: &[[i32; 4]],
+    cursor: (i32, i32),
+    position: DockPosition,
+) -> Option<usize> {
+    let (x, y) = cursor;
+    monitors.iter().position(|&[l, t, r, b]| {
+        let inside = x >= l && x < r && y >= t && y < b;
+        inside
+            && match position {
+                DockPosition::Bottom => y >= b - 2,
+                DockPosition::Left => x <= l + 1,
+                DockPosition::Right => x >= r - 2,
+            }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -723,5 +760,37 @@ mod tests {
     fn launcher_and_win_key_on_by_default() {
         let d = DockSettings::default();
         assert!(d.launcher && d.win_key);
+    }
+
+    #[test]
+    fn edge_monitor_finds_the_screen_under_the_cursor_edge() {
+        // Two monitors side by side, the second one taller.
+        let mons = [[0, 0, 1920, 1080], [1920, -200, 4480, 1240]];
+        assert_eq!(
+            edge_monitor(&mons, (500, 1079), DockPosition::Bottom),
+            Some(0)
+        );
+        assert_eq!(
+            edge_monitor(&mons, (3000, 1239), DockPosition::Bottom),
+            Some(1)
+        );
+        assert_eq!(
+            edge_monitor(&mons, (3000, 1000), DockPosition::Bottom),
+            None
+        );
+        assert_eq!(
+            edge_monitor(&mons, (1920, 500), DockPosition::Left),
+            Some(1)
+        );
+        assert_eq!(edge_monitor(&mons, (4479, 0), DockPosition::Right), Some(1));
+        assert_eq!(
+            edge_monitor(&mons, (5000, 1239), DockPosition::Bottom),
+            None
+        );
+    }
+
+    #[test]
+    fn dock_follows_the_cursor_by_default() {
+        assert_eq!(DockSettings::default().monitor, DockMonitor::Follow);
     }
 }
