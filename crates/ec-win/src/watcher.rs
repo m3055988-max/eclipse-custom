@@ -223,12 +223,18 @@ fn report() {
     });
 }
 
-/// Desktop and taskbar windows cover the monitor but are never "fullscreen apps".
-const SHELL_CLASSES: [&str; 4] = [
+/// Desktop, taskbar, Alt+Tab / Task View, Start and Search cover the monitor
+/// but are never "fullscreen apps".
+const SHELL_CLASSES: [&str; 9] = [
     "Progman",
     "WorkerW",
     "Shell_TrayWnd",
     "Shell_SecondaryTrayWnd",
+    "XamlExplorerHostIslandWindow",
+    "MultitaskingViewFrame",
+    "TaskSwitcherWnd",
+    "ForegroundStaging",
+    "Windows.UI.Core.CoreWindow",
 ];
 
 fn foreground_state(own_pid: u32) -> (Option<String>, bool) {

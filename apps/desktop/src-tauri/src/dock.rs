@@ -15,6 +15,10 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 const APPBAR_KEY: &str = "shell:appbar";
 const APPBAR_NAME: &str = "autoHide";
+/// Taskbar alignment; Start opens at the taskbar's alignment, so it is
+/// centered over the dock while the system taskbar is hidden.
+const ALIGN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+const ALIGN_NAME: &str = "TaskbarAl";
 
 pub struct DockService {
     dock: Dock,
@@ -108,10 +112,14 @@ pub fn sync<R: Runtime>(app: &AppHandle<R>) {
     service.dock.update(DockConfig {
         settings: settings.dock.clone(),
         visible: on && !fullscreen,
+        hide_taskbar: on && settings.dock.autohide_taskbar && settings.dock.hide_taskbar,
         labels: labels(&settings),
     });
     if on && settings.dock.autohide_taskbar {
         hide_taskbar(app);
+        if settings.dock.hide_taskbar {
+            center_start(app);
+        }
     } else {
         restore_taskbar(app);
     }
@@ -144,6 +152,34 @@ fn hide_taskbar<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// Centers the taskbar alignment (and so the Start menu); original journaled first.
+fn center_start<R: Runtime>(app: &AppHandle<R>) {
+    let original = match ec_win::cursors::read_value(ALIGN_KEY, ALIGN_NAME) {
+        Ok(v) => v,
+        Err(e) => {
+            log::warn!("dock: taskbar alignment unreadable, left as is: {e}");
+            return;
+        }
+    };
+    if original == Some(RegValue::Dword { data: 1 }) {
+        return; // already centered
+    }
+    let state = app.state::<AppState>();
+    {
+        let mut journal = state.journal();
+        if journal.record(Area::Taskbar, ALIGN_KEY, ALIGN_NAME, original) {
+            if let Err(e) = state.journal_store.save(&journal) {
+                log::warn!("dock: journal not saved, alignment left as is: {e}");
+                return;
+            }
+        }
+    }
+    if ec_win::cursors::write_value(ALIGN_KEY, ALIGN_NAME, &RegValue::Dword { data: 1 }).is_ok() {
+        ec_win::apps::notify_tray_settings();
+        log::info!("dock: Start menu centered");
+    }
+}
+
 /// Puts the taskbar back the way it was before the dock (if we changed it).
 pub fn restore_taskbar<R: Runtime>(app: &AppHandle<R>) {
     let state = app.state::<AppState>();
@@ -151,8 +187,20 @@ pub fn restore_taskbar<R: Runtime>(app: &AppHandle<R>) {
     if !journal.has_area(Area::Taskbar) {
         return;
     }
+    // Also after a crash while the taskbar was fully hidden.
+    if ec_win::apps::set_taskbars_visible(true) {
+        log::info!("dock: system taskbar shown");
+    }
     for entry in journal.area(Area::Taskbar) {
-        if let Some(RegValue::Dword { data }) = entry.original {
+        if entry.name == ALIGN_NAME {
+            match ec_win::cursors::set_or_delete(&entry.key, &entry.name, entry.original.as_ref()) {
+                Ok(()) => {
+                    ec_win::apps::notify_tray_settings();
+                    log::info!("dock: taskbar alignment restored");
+                }
+                Err(e) => log::warn!("dock: taskbar alignment not restored: {e}"),
+            }
+        } else if let Some(RegValue::Dword { data }) = entry.original {
             ec_win::apps::set_taskbar_autohide(data != 0);
             log::info!("dock: taskbar auto-hide restored to {}", data != 0);
         }
@@ -170,6 +218,7 @@ pub fn shutdown<R: Runtime>(app: &AppHandle<R>) {
         service.dock.update(DockConfig {
             settings: settings.dock.clone(),
             visible: false,
+            hide_taskbar: false,
             labels: labels(&settings),
         });
     }

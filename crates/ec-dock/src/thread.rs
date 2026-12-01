@@ -21,8 +21,8 @@ use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
 use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, GetAncestor, GetCursorPos, GetForegroundWindow, MsgWaitForMultipleObjects,
-    PeekMessageW, TranslateMessage, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND,
-    GA_ROOTOWNER, MSG, PM_REMOVE, QS_ALLINPUT, WINEVENT_OUTOFCONTEXT,
+    PeekMessageW, TranslateMessage, EVENT_OBJECT_SHOW, EVENT_SYSTEM_FOREGROUND,
+    EVENT_SYSTEM_MINIMIZEEND, GA_ROOTOWNER, MSG, PM_REMOVE, QS_ALLINPUT, WINEVENT_OUTOFCONTEXT,
 };
 
 const SCAN_EVERY: Duration = Duration::from_millis(1000);
@@ -30,6 +30,81 @@ const FRAME: Duration = Duration::from_millis(16);
 
 thread_local! {
     static RESCAN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Explorer shows a taskbar again (Win key, settings change…): hide it at once.
+unsafe extern "system" fn on_taskbar_show(
+    _: HWINEVENTHOOK,
+    _: u32,
+    hwnd: HWND,
+    id_object: i32,
+    _: i32,
+    _: u32,
+    _: u32,
+) {
+    // OBJID_WINDOW = 0: the window itself.
+    if id_object == 0 && apps::is_taskbar(hwnd.0 as isize) {
+        apps::set_taskbars_visible(false);
+    }
+}
+
+/// Keeps the system taskbar hidden while the dock is on screen.
+struct TaskbarHider {
+    pid: u32,
+    hook: Option<HWINEVENTHOOK>,
+}
+
+impl TaskbarHider {
+    fn start() -> Self {
+        let mut h = Self { pid: 0, hook: None };
+        h.check();
+        h
+    }
+
+    /// Hides the taskbars and (re)hooks Explorer if it restarted.
+    fn check(&mut self) {
+        let pid = apps::taskbar_process();
+        if pid != self.pid {
+            self.unhook();
+            self.pid = pid;
+            if pid != 0 {
+                // SAFETY: out-of-context hook on Explorer, delivered to this thread.
+                let h = unsafe {
+                    SetWinEventHook(
+                        EVENT_OBJECT_SHOW,
+                        EVENT_OBJECT_SHOW,
+                        None,
+                        Some(on_taskbar_show),
+                        pid,
+                        0,
+                        WINEVENT_OUTOFCONTEXT,
+                    )
+                };
+                self.hook = (!h.is_invalid()).then_some(h);
+            }
+        }
+        if apps::set_taskbars_visible(false) {
+            log::info!("dock: system taskbar hidden");
+        }
+    }
+
+    fn unhook(&mut self) {
+        if let Some(h) = self.hook.take() {
+            // SAFETY: our own hook.
+            unsafe {
+                let _ = UnhookWinEvent(h);
+            }
+        }
+    }
+}
+
+impl Drop for TaskbarHider {
+    fn drop(&mut self) {
+        self.unhook();
+        if apps::set_taskbars_visible(true) {
+            log::info!("dock: system taskbar shown");
+        }
+    }
 }
 
 unsafe extern "system" fn on_win_event(
@@ -107,6 +182,7 @@ impl Drop for Shown {
 struct State {
     config: Option<DockConfig>,
     shown: Option<Shown>,
+    hider: Option<TaskbarHider>,
     fullscreen: bool,
     names: HashMap<String, String>,
     running: Vec<RunningApp>,
@@ -155,6 +231,7 @@ pub fn run(rx: Receiver<DockConfig>, thread_id: Arc<AtomicU32>, events: EventSin
     let mut s = State {
         config: None,
         shown: None,
+        hider: None,
         fullscreen: false,
         names: HashMap::new(),
         running: Vec::new(),
@@ -192,9 +269,17 @@ pub fn run(rx: Receiver<DockConfig>, thread_id: Arc<AtomicU32>, events: EventSin
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
                     s.shown = None;
+                    s.hider = None;
                     return;
                 }
             }
+        }
+
+        let hide = s.config.as_ref().is_some_and(|c| c.hide_taskbar);
+        if hide && s.hider.is_none() {
+            s.hider = Some(TaskbarHider::start());
+        } else if !hide {
+            s.hider = None;
         }
 
         let visible = s.config.as_ref().is_some_and(|c| c.visible);
@@ -202,6 +287,13 @@ pub fn run(rx: Receiver<DockConfig>, thread_id: Arc<AtomicU32>, events: EventSin
             s.shown = None;
             s.pointer = None;
             pump();
+            if let Some(h) = s.hider.as_mut() {
+                // Dock steps aside (fullscreen app) but stays on: keep the
+                // taskbar hidden, which needs the hook events pumped.
+                h.check();
+                wait(SCAN_EVERY);
+                continue;
+            }
             match rx.recv() {
                 Ok(c) => {
                     s.config = Some(c);
@@ -374,6 +466,13 @@ impl State {
     }
 
     fn scan(&mut self) {
+        if let Some(sh) = self.shown.as_mut() {
+            // Other topmost windows may have covered the dock.
+            sh.window.raise();
+        }
+        if let Some(h) = self.hider.as_mut() {
+            h.check();
+        }
         let running = apps::running_apps(&mut self.names);
         // SAFETY: plain query.
         let front = unsafe {

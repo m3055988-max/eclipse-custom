@@ -35,10 +35,11 @@ use windows::Win32::UI::Shell::{
     SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY, SLGP_RAWPATH,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetAncestor, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongW,
-    GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, PostMessageW,
-    SetForegroundWindow, ShowWindow, GA_ROOTOWNER, GWL_EXSTYLE, GW_OWNER, SW_MINIMIZE, SW_RESTORE,
-    SW_SHOWNORMAL, WM_CLOSE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    EnumWindows, FindWindowExW, GetAncestor, GetClassNameW, GetForegroundWindow, GetWindow,
+    GetWindowLongW, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
+    PostMessageW, SetForegroundWindow, ShowWindow, GA_ROOTOWNER, GWL_EXSTYLE, GW_OWNER, SW_HIDE,
+    SW_MINIMIZE, SW_RESTORE, SW_SHOWNA, SW_SHOWNORMAL, WM_CLOSE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW,
 };
 
 /// `PKEY_AppUserModel_ID`.
@@ -600,6 +601,84 @@ pub fn appbar_remove(hwnd: isize) {
     unsafe {
         SHAppBarMessage(ABM_REMOVE, &mut data);
     }
+}
+
+/// Tells Explorer that taskbar settings changed (applies alignment live).
+pub fn notify_tray_settings() {
+    let what = HSTRING::from("TraySettings");
+    // SAFETY: documented broadcast; the string outlives the call.
+    unsafe {
+        let _ = windows::Win32::UI::WindowsAndMessaging::SendMessageTimeoutW(
+            windows::Win32::UI::WindowsAndMessaging::HWND_BROADCAST,
+            windows::Win32::UI::WindowsAndMessaging::WM_SETTINGCHANGE,
+            WPARAM(0),
+            LPARAM(what.as_ptr() as isize),
+            windows::Win32::UI::WindowsAndMessaging::SMTO_ABORTIFHUNG,
+            1000,
+            None,
+        );
+    }
+}
+
+/// Window classes of the taskbar on the primary and other monitors.
+const TASKBAR_CLASSES: [&str; 2] = ["Shell_TrayWnd", "Shell_SecondaryTrayWnd"];
+
+/// Is this one of the taskbar windows?
+pub fn is_taskbar(hwnd: isize) -> bool {
+    let mut buf = [0u16; 64];
+    // SAFETY: fills a fixed buffer; a stale handle yields 0.
+    let n = unsafe { GetClassNameW(HWND(hwnd as *mut _), &mut buf) };
+    let class = String::from_utf16_lossy(&buf[..n.max(0) as usize]);
+    TASKBAR_CLASSES.contains(&class.as_str())
+}
+
+/// All taskbar windows (one per monitor).
+pub fn taskbars() -> Vec<isize> {
+    let mut out = Vec::new();
+    for class in TASKBAR_CLASSES {
+        let class = HSTRING::from(class);
+        let mut after: Option<HWND> = None;
+        loop {
+            // SAFETY: plain lookup by class name.
+            let next = unsafe { FindWindowExW(None, after, &class, PCWSTR::null()) };
+            match next {
+                Ok(h) if !h.is_invalid() => {
+                    out.push(h.0 as isize);
+                    after = Some(h);
+                }
+                _ => break,
+            }
+        }
+    }
+    out
+}
+
+/// Process id of Explorer's taskbar (changes when Explorer restarts).
+pub fn taskbar_process() -> u32 {
+    let Some(&h) = taskbars().first() else {
+        return 0;
+    };
+    let mut pid = 0u32;
+    // SAFETY: plain query.
+    unsafe { GetWindowThreadProcessId(HWND(h as *mut _), Some(&mut pid)) };
+    pid
+}
+
+/// Shows or hides every taskbar window. Returns true if one changed. Explorer
+/// shows them again on its own restart, so hiding never outlives Explorer.
+pub fn set_taskbars_visible(visible: bool) -> bool {
+    let mut changed = false;
+    for h in taskbars() {
+        let hwnd = HWND(h as *mut _);
+        // SAFETY: ShowWindow on another process's top-level window is allowed.
+        unsafe {
+            if IsWindowVisible(hwnd).as_bool() != visible {
+                let _ = ShowWindow(hwnd, if visible { SW_SHOWNA } else { SW_HIDE });
+                changed = true;
+            }
+        }
+    }
+    changed
 }
 
 #[cfg(test)]

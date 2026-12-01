@@ -39,6 +39,9 @@ pub struct DockConfig {
     pub settings: DockSettings,
     /// Enabled, not quarantined, no fullscreen app in front.
     pub visible: bool,
+    /// Keep the system taskbar hidden (dock on, even while it steps aside
+    /// for a fullscreen app).
+    pub hide_taskbar: bool,
     pub labels: DockLabels,
 }
 

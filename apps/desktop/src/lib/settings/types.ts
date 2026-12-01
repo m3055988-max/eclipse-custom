@@ -85,6 +85,7 @@ export interface DockSettings {
   iconSize: number;
   magnification: number;
   autohideTaskbar: boolean;
+  hideTaskbar: boolean;
   reserveSpace: boolean;
   showRunning: boolean;
   bounce: boolean;
@@ -349,7 +350,8 @@ export const DEFAULT_SETTINGS: Settings = {
     iconSize: 48,
     magnification: 160,
     autohideTaskbar: true,
-    reserveSpace: true,
+    hideTaskbar: true,
+    reserveSpace: false,
     showRunning: true,
     bounce: true,
     showStart: true,
