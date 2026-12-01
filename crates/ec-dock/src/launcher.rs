@@ -108,11 +108,13 @@ pub enum Action {
     Close,
     Launch(String),
     Run(&'static str, &'static str),
+    OpenApp,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Hit {
     App(usize),
+    Eclipse,
     Settings,
     Power,
 }
@@ -610,6 +612,13 @@ impl Launcher {
         Ok(me)
     }
 
+    /// Takes the keyboard focus back (after the system Start was closed).
+    pub fn focus(&self) {
+        if self.closing.is_none() {
+            ec_win::apps::force_foreground(self.hwnd.0 as isize);
+        }
+    }
+
     pub fn close(&mut self) {
         if self.closing.is_none() {
             self.closing = Some(Instant::now());
@@ -733,7 +742,22 @@ impl Launcher {
         ]
     }
 
+    /// The logo and "Eclipse" in the bottom bar: opens the app window.
+    fn eclipse_rect(&self) -> D2D_RECT_F {
+        let s = self.s;
+        let cy = (H - BAR_H / 2.0) * s;
+        rect(
+            PAD * s - 6.0 * s,
+            cy - 18.0 * s,
+            PAD * s + 130.0 * s,
+            cy + 18.0 * s,
+        )
+    }
+
     fn hit(&self, x: f32, y: f32) -> Option<Hit> {
+        if inside(&self.eclipse_rect(), x, y) {
+            return Some(Hit::Eclipse);
+        }
         for (h, r) in self.bar_buttons() {
             if inside(&r, x, y) {
                 return Some(h);
@@ -796,6 +820,7 @@ impl Launcher {
                 return match self.hit(x, y) {
                     Some(Hit::App(n)) => self.launch(n, catalog),
                     Some(Hit::Settings) => Action::Launch("ms-settings:".into()),
+                    Some(Hit::Eclipse) => Action::OpenApp,
                     Some(Hit::Power) => self.power_menu(),
                     None => Action::None,
                 };
@@ -1225,6 +1250,10 @@ impl Launcher {
                 &g.solid(white(0.10))?,
             );
             let cy = (H - BAR_H / 2.0) * s;
+            if self.hover == Some(Hit::Eclipse) {
+                let r = self.eclipse_rect();
+                self.glass(r, (r.bottom - r.top) / 2.0, 1.8, 1.0, fade)?;
+            }
             self.draw_logo(PAD * s + 14.0 * s, cy, 28.0 * s, fade)?;
             g.text(
                 "Eclipse",

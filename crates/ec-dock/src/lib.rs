@@ -32,6 +32,7 @@ pub struct DockLabels {
     /// Contains `{n}`.
     pub close_all: String,
     pub settings: String,
+    pub open_app: String,
     pub downloads: String,
     pub recycle_bin: String,
     /// Launcher texts.
@@ -61,6 +62,8 @@ pub enum DockEvent {
     /// Launch path of the pinned item to remove.
     Unpin(String),
     OpenSettings,
+    /// Show the Eclipse Custom window (its tray icon is hidden with the taskbar).
+    OpenApp,
     /// New order of the pinned items (launch paths) after a drag.
     Reorder(Vec<String>),
     /// The taskbar's pins, copied the first time the dock is shown.

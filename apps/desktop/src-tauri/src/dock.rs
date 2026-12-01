@@ -43,6 +43,7 @@ fn labels(settings: &Settings) -> DockLabels {
         close_window: tr(l, Key::DockCloseWindow).into(),
         close_all: tr(l, Key::DockCloseAll).into(),
         settings: tr(l, Key::DockSettings).into(),
+        open_app: tr(l, Key::DockOpenApp).into(),
         downloads: tr(l, Key::DockDownloads).into(),
         recycle_bin: tr(l, Key::DockRecycleBin).into(),
         search: tr(l, Key::LauncherSearch).into(),
@@ -90,6 +91,10 @@ fn on_event<R: Runtime>(app: &AppHandle<R>, event: DockEvent) {
                 }
             }
         }),
+        DockEvent::OpenApp => {
+            crate::window::show_main_window(app);
+            return;
+        }
         DockEvent::OpenSettings => {
             crate::window::show_main_window(app);
             let _ = app.emit("navigate", "dock");

@@ -195,6 +195,9 @@ struct State {
     launcher_closed: Option<Instant>,
     /// The Start icon on screen, from the last draw.
     start_screen: Option<[f32; 4]>,
+    /// Last lone Win press: on some Windows builds the system Start still
+    /// opens, so it is closed again for a short while after the press.
+    win_pressed: Option<Instant>,
     fullscreen: bool,
     names: HashMap<String, String>,
     running: Vec<RunningApp>,
@@ -248,6 +251,7 @@ pub fn run(rx: Receiver<DockConfig>, thread_id: Arc<AtomicU32>, events: EventSin
         launcher: None,
         launcher_closed: None,
         start_screen: None,
+        win_pressed: None,
         fullscreen: false,
         names: HashMap::new(),
         running: Vec::new(),
@@ -356,7 +360,18 @@ pub fn run(rx: Receiver<DockConfig>, thread_id: Arc<AtomicU32>, events: EventSin
             s.handle(input);
         }
         if crate::LAUNCH.swap(false, Ordering::AcqRel) {
+            s.win_pressed = Some(Instant::now());
             s.toggle_launcher();
+        }
+        let guarding = s
+            .win_pressed
+            .is_some_and(|t| t.elapsed() < Duration::from_millis(1500));
+        if guarding && apps::system_start_in_front() {
+            apps::dismiss_system_start();
+            log::info!("launcher: closed the system Start menu");
+            if let Some(l) = s.launcher.as_ref() {
+                l.focus();
+            }
         }
         if s.catalog.poll() {
             if let Some(l) = s.launcher.as_mut() {
@@ -396,7 +411,7 @@ pub fn run(rx: Receiver<DockConfig>, thread_id: Arc<AtomicU32>, events: EventSin
             }
         }
 
-        if animating || launcher_busy {
+        if animating || launcher_busy || guarding {
             wait(FRAME);
         } else if s.launcher.is_some() {
             // Caret blink and icons arriving from the catalog worker.
@@ -1090,6 +1105,15 @@ impl State {
 
     fn launcher_input(&mut self, input: crate::launcher::LauncherInput) {
         use crate::launcher::Action;
+        // The system Start may grab the focus right after a Win press; that
+        // is not the user clicking elsewhere.
+        if input == crate::launcher::LauncherInput::Deactivate
+            && self
+                .win_pressed
+                .is_some_and(|t| t.elapsed() < Duration::from_millis(1500))
+        {
+            return;
+        }
         let Some(l) = self.launcher.as_mut() else {
             return;
         };
@@ -1101,6 +1125,10 @@ impl State {
                     log::warn!("launcher: could not open {path}");
                 }
                 l.close();
+            }
+            Action::OpenApp => {
+                l.close();
+                (self.events)(DockEvent::OpenApp);
             }
             Action::Run(exe, args) => {
                 l.close();
@@ -1115,6 +1143,7 @@ impl State {
         const UNPIN: u32 = 3;
         const CLOSE: u32 = 4;
         const SETTINGS: u32 = 5;
+        const OPEN_APP: u32 = 6;
         let labels = self.cfg().labels.clone();
         let slot = self.slots.get(i).cloned();
         let mut items: Vec<(u32, String, bool)> = Vec::new();
@@ -1141,6 +1170,7 @@ impl State {
             }
             items.push((0, String::new(), true));
         }
+        items.push((OPEN_APP, labels.open_app.clone(), true));
         items.push((SETTINGS, labels.settings.clone(), true));
 
         let mut pt = POINT::default();
@@ -1165,6 +1195,7 @@ impl State {
                 }
             }
             (SETTINGS, _) => sink(DockEvent::OpenSettings),
+            (OPEN_APP, _) => sink(DockEvent::OpenApp),
             _ => {}
         }
         self.pointer = None;

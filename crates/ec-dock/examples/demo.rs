@@ -41,6 +41,7 @@ fn main() {
             close_window: "Закрыть окно".into(),
             close_all: "Закрыть все окна ({n})".into(),
             settings: "Настройки дока".into(),
+            open_app: "Открыть Eclipse Custom".into(),
             downloads: "Загрузки".into(),
             recycle_bin: "Корзина".into(),
             search: "Поиск программ".into(),

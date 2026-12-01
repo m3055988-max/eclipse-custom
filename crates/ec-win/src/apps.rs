@@ -715,6 +715,44 @@ pub fn force_foreground(hwnd: isize) {
     }
 }
 
+/// Is the system Start menu (or its search) in front?
+pub fn system_start_in_front() -> bool {
+    // SAFETY: read-only queries on the foreground window.
+    let pid = unsafe {
+        let front = GetForegroundWindow();
+        if front.is_invalid() {
+            return false;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(front, Some(&mut pid));
+        pid
+    };
+    process_path(pid).is_some_and(|p| {
+        let p = p.to_lowercase();
+        p.ends_with("startmenuexperiencehost.exe") || p.ends_with("searchhost.exe")
+    })
+}
+
+/// Closes the system Start menu (Esc to the foreground window).
+pub fn dismiss_system_start() {
+    let key = |flags| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    };
+    let inputs = [
+        key(windows::Win32::UI::Input::KeyboardAndMouse::KEYBD_EVENT_FLAGS(0)),
+        key(KEYEVENTF_KEYUP),
+    ];
+    // SAFETY: sized array of keyboard inputs.
+    unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
+}
+
 /// Window classes of the taskbar on the primary and other monitors.
 const TASKBAR_CLASSES: [&str; 2] = ["Shell_TrayWnd", "Shell_SecondaryTrayWnd"];
 
