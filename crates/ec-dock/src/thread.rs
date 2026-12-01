@@ -137,11 +137,6 @@ fn wait(timeout: Duration) {
     }
 }
 
-/// Full hide only together with auto-hide (which frees the screen area).
-fn full_hide(s: &ec_core::dock::DockSettings) -> bool {
-    s.autohide_taskbar && s.hide_taskbar
-}
-
 fn edge(p: DockPosition) -> Edge {
     match p {
         DockPosition::Bottom => Edge::Bottom,
@@ -159,9 +154,6 @@ struct Shown {
     scale: f32,
     appbar: bool,
     hook: Option<HWINEVENTHOOK>,
-    /// Dropped before the AppBar is removed (field order), so the taskbar
-    /// comes back first.
-    hider: Option<TaskbarHider>,
 }
 
 impl Shown {
@@ -175,7 +167,6 @@ impl Shown {
 
 impl Drop for Shown {
     fn drop(&mut self) {
-        self.hider = None;
         if self.appbar {
             apps::appbar_remove(self.window.raw());
         }
@@ -191,6 +182,7 @@ impl Drop for Shown {
 struct State {
     config: Option<DockConfig>,
     shown: Option<Shown>,
+    hider: Option<TaskbarHider>,
     fullscreen: bool,
     names: HashMap<String, String>,
     running: Vec<RunningApp>,
@@ -239,6 +231,7 @@ pub fn run(rx: Receiver<DockConfig>, thread_id: Arc<AtomicU32>, events: EventSin
     let mut s = State {
         config: None,
         shown: None,
+        hider: None,
         fullscreen: false,
         names: HashMap::new(),
         running: Vec::new(),
@@ -265,10 +258,6 @@ pub fn run(rx: Receiver<DockConfig>, thread_id: Arc<AtomicU32>, events: EventSin
             match rx.try_recv() {
                 Ok(c) => {
                     if s.config.as_ref().map(|o| &o.settings) != Some(&c.settings) {
-                        let old = s.config.as_ref().map(|o| full_hide(&o.settings));
-                        if old.is_some_and(|o| o != full_hide(&c.settings)) {
-                            s.shown = None; // recreated with or without the hider
-                        }
                         s.dirty = true;
                         if let Some(sh) = s.shown.as_mut() {
                             sh.renderer = None; // sizes may have changed
@@ -280,9 +269,17 @@ pub fn run(rx: Receiver<DockConfig>, thread_id: Arc<AtomicU32>, events: EventSin
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
                     s.shown = None;
+                    s.hider = None;
                     return;
                 }
             }
+        }
+
+        let hide = s.config.as_ref().is_some_and(|c| c.hide_taskbar);
+        if hide && s.hider.is_none() {
+            s.hider = Some(TaskbarHider::start());
+        } else if !hide {
+            s.hider = None;
         }
 
         let visible = s.config.as_ref().is_some_and(|c| c.visible);
@@ -290,6 +287,13 @@ pub fn run(rx: Receiver<DockConfig>, thread_id: Arc<AtomicU32>, events: EventSin
             s.shown = None;
             s.pointer = None;
             pump();
+            if let Some(h) = s.hider.as_mut() {
+                // Dock steps aside (fullscreen app) but stays on: keep the
+                // taskbar hidden, which needs the hook events pumped.
+                h.check();
+                wait(SCAN_EVERY);
+                continue;
+            }
             match rx.recv() {
                 Ok(c) => {
                     s.config = Some(c);
@@ -414,7 +418,6 @@ impl State {
             scale,
             appbar,
             hook: (!hook.is_invalid()).then_some(hook),
-            hider: full_hide(&self.cfg().settings).then(TaskbarHider::start),
         });
         self.dirty = true;
         self.update_visibility();
@@ -466,9 +469,9 @@ impl State {
         if let Some(sh) = self.shown.as_mut() {
             // Other topmost windows may have covered the dock.
             sh.window.raise();
-            if let Some(h) = sh.hider.as_mut() {
-                h.check();
-            }
+        }
+        if let Some(h) = self.hider.as_mut() {
+            h.check();
         }
         let running = apps::running_apps(&mut self.names);
         // SAFETY: plain query.

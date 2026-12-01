@@ -603,6 +603,23 @@ pub fn appbar_remove(hwnd: isize) {
     }
 }
 
+/// Tells Explorer that taskbar settings changed (applies alignment live).
+pub fn notify_tray_settings() {
+    let what = HSTRING::from("TraySettings");
+    // SAFETY: documented broadcast; the string outlives the call.
+    unsafe {
+        let _ = windows::Win32::UI::WindowsAndMessaging::SendMessageTimeoutW(
+            windows::Win32::UI::WindowsAndMessaging::HWND_BROADCAST,
+            windows::Win32::UI::WindowsAndMessaging::WM_SETTINGCHANGE,
+            WPARAM(0),
+            LPARAM(what.as_ptr() as isize),
+            windows::Win32::UI::WindowsAndMessaging::SMTO_ABORTIFHUNG,
+            1000,
+            None,
+        );
+    }
+}
+
 /// Window classes of the taskbar on the primary and other monitors.
 const TASKBAR_CLASSES: [&str; 2] = ["Shell_TrayWnd", "Shell_SecondaryTrayWnd"];
 

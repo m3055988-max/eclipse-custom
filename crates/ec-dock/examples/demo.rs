@@ -32,6 +32,7 @@ fn main() {
             ..Default::default()
         },
         visible: true,
+        hide_taskbar: false,
         labels: DockLabels {
             start: "Пуск".into(),
             open_new: "Открыть новое окно".into(),
