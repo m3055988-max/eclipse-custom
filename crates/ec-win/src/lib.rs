@@ -5,6 +5,7 @@
 
 #![cfg(windows)]
 
+pub mod apps;
 pub mod cursors;
 mod process;
 pub mod usage;

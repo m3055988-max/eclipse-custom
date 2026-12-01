@@ -100,6 +100,7 @@ pub fn recompute<R: Runtime>(app: &AppHandle<R>, resume_now: bool) {
     let _ = app.emit(STATUS_EVENT, &status);
     crate::overlay::sync(app);
     crate::discord::sync(app);
+    crate::dock::sync(app);
 }
 
 /// Toggles or sets the user's manual pause, persists it and updates tray + UI.

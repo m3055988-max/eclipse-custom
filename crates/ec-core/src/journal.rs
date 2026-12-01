@@ -25,6 +25,9 @@ pub enum RegValue {
 pub enum Area {
     /// Cursor scheme and pointer size.
     Cursors,
+    /// Taskbar auto-hide, stored as key `shell:appbar`, name `autoHide`,
+    /// a DWORD 0/1 (restored through SHAppBarMessage, not the registry).
+    Taskbar,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

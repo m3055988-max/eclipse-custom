@@ -13,7 +13,8 @@
     "music": "Music",
     "support": "Support",
     "settings": "Settings",
-    "discord": "Discord"
+    "discord": "Discord",
+    "dock": "Dock"
   },
   "home": {
     "welcome": "Welcome to Eclipse Custom",
@@ -395,5 +396,33 @@
       },
       "empty": "No rules yet."
     }
+  },
+  "dock": {
+    "title": "Dock",
+    "subtitle": "An app bar at the screen edge: pinned and running apps, magnified on hover.",
+    "enabled": "Show the dock",
+    "enabledHint": "The Windows taskbar can be auto-hidden meanwhile.",
+    "position": "Position",
+    "positions": {
+      "bottom": "Bottom",
+      "left": "Left",
+      "right": "Right"
+    },
+    "iconSize": "Icon size",
+    "magnification": "Hover magnification",
+    "magnificationOff": "No magnification",
+    "autohide": "Auto-hide the taskbar",
+    "autohideHint": "Same switch as in Windows Settings. Restored when the dock is turned off, on exit and on “Reset everything”.",
+    "reserve": "Do not cover maximized windows",
+    "reserveHint": "Maximized windows end above the dock.",
+    "showRunning": "Show running apps",
+    "bounce": "Bounce on launch",
+    "showStart": "Start button in the dock",
+    "pinned": "Pinned",
+    "pinnedEmpty": "Nothing yet. On first start the dock copies the taskbar’s icons. Pin more with a right click on a dock icon.",
+    "unpin": "Unpin {name}",
+    "up": "Up",
+    "down": "Down",
+    "tips": "Click — open or minimize; middle click — new window; right click — menu."
   }
 }

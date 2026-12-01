@@ -19,6 +19,7 @@ ec-core = { path = "../../../crates/ec-core" }
 ec-win = { path = "../../../crates/ec-win" }
 ec-overlay = { path = "../../../crates/ec-overlay" }
 ec-discord = { path = "../../../crates/ec-discord" }
+ec-dock = { path = "../../../crates/ec-dock" }
 log.workspace = true
 serde.workspace = true
 serde_json.workspace = true

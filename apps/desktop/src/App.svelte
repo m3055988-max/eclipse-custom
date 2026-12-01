@@ -1,5 +1,6 @@
 <script lang="ts">
   import { isTauri } from '@tauri-apps/api/core';
+  import { listen } from '@tauri-apps/api/event';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { onMount, tick } from 'svelte';
   import Sidebar from './lib/components/Sidebar.svelte';
@@ -9,6 +10,7 @@
   import { shouldReduceMotion } from './lib/settings/types';
   import Cursors from './pages/Cursors.svelte';
   import Discord from './pages/Discord.svelte';
+  import Dock from './pages/Dock.svelte';
   import Effects from './pages/Effects.svelte';
   import Home from './pages/Home.svelte';
   import ModulePlaceholder from './pages/ModulePlaceholder.svelte';
@@ -39,6 +41,10 @@
     const onMotionChange = (e: MediaQueryListEvent) => (systemReducedMotion = e.matches);
     motionQuery.addEventListener('change', onMotionChange);
 
+    if (isTauri()) {
+      // The dock's context menu asks for its settings page.
+      listen<PageId>('navigate', (e) => navigate(e.payload));
+    }
     settings.load().then(async () => {
       await tick();
       // The window is created hidden; show it once the first real frame is ready.
@@ -59,6 +65,8 @@
       <span class="visually-hidden">{t('app.name')}</span>
     {:else if page === 'home'}
       <Home onnavigate={navigate} />
+    {:else if page === 'dock'}
+      <Dock />
     {:else if page === 'discord'}
       <Discord />
     {:else if page === 'cursors'}

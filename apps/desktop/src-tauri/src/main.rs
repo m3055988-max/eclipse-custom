@@ -5,6 +5,7 @@ mod autostart;
 mod commands;
 mod cursors;
 mod discord;
+mod dock;
 mod governor;
 mod hotkey;
 mod i18n;
@@ -104,12 +105,15 @@ fn main() {
             app.manage(governor::Governor::new());
             app.manage(overlay::OverlayService::spawn());
             app.manage(discord::DiscordService::spawn(app.handle().clone()));
+            app.manage(dock::DockService::spawn(app.handle().clone()));
 
             tray::create(app.handle(), lang, paused)?;
             hotkey::apply(app.handle(), hotkey_enabled);
             let discord_hotkey = app.state::<AppState>().snapshot().discord.hotkey_enabled;
             hotkey::apply_discord(app.handle(), discord_hotkey);
             discord::sync(app.handle());
+            // Also gives the taskbar back if a crashed run left it hidden.
+            dock::sync(app.handle());
 
             let handle = app.handle().clone();
             let end_handle = app.handle().clone();
@@ -157,6 +161,7 @@ fn main() {
         if let RunEvent::Exit = event {
             // Clear the Discord status before leaving.
             app.state::<discord::DiscordService>().shutdown();
+            dock::shutdown(app);
             app.state::<session::Session>().clean_exit();
             log::info!("clean exit");
         }

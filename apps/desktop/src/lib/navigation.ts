@@ -3,6 +3,7 @@ import {
   House,
   Image,
   MessagesSquare,
+  PanelBottom,
   MousePointer2,
   Music,
   PawPrint,
@@ -19,6 +20,7 @@ export type PageId =
   | 'cursors'
   | 'music'
   | 'discord'
+  | 'dock'
   | 'support'
   | 'settings';
 
@@ -32,6 +34,7 @@ export const MAIN_NAV: NavItem[] = [
   { id: 'effects', icon: Sparkles },
   { id: 'pet', icon: PawPrint },
   { id: 'wallpapers', icon: Image },
+  { id: 'dock', icon: PanelBottom },
   { id: 'cursors', icon: MousePointer2 },
   { id: 'music', icon: Music },
   { id: 'discord', icon: MessagesSquare },
