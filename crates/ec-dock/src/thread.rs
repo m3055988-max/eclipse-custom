@@ -427,7 +427,7 @@ pub fn run(rx: Receiver<DockConfig>, thread_id: Arc<AtomicU32>, events: EventSin
 
         if animating || launcher_busy || guarding {
             wait(FRAME);
-        } else if s.launcher.is_some() || watching_edges {
+        } else if s.launcher.is_some() || watching_edges || s.preview.is_some() {
             // Caret blink and icons arriving from the catalog worker.
             wait(Duration::from_millis(100));
         } else {
@@ -629,6 +629,7 @@ impl State {
             self.preview = None;
             return false;
         }
+        self.check_pointer();
         let hovered = self
             .pointer
             .and_then(|(a, c)| self.placement().and_then(|(m, p, _, _)| hit(&m, &p, a, c)));
@@ -668,6 +669,34 @@ impl State {
         }
         self.open_preview(i, &slot);
         false
+    }
+
+    /// While a preview is open, checks the real cursor position instead of
+    /// trusting mouse-leave messages alone: those are lost when a preview is
+    /// replaced under the pointer, and the preview then stayed on screen.
+    fn check_pointer(&mut self) {
+        let Some(preview) = self.preview.as_ref() else {
+            self.in_preview = false;
+            return;
+        };
+        let mut pt = POINT::default();
+        // SAFETY: fills a plain struct.
+        if unsafe { GetCursorPos(&mut pt) }.is_err() {
+            return;
+        }
+        self.in_preview = preview.contains(pt.x, pt.y);
+        let on_dock = match (self.shown.as_ref(), self.placement()) {
+            (Some(sh), Some((m, p, w, h))) => {
+                let (a, c) =
+                    self.to_dock((pt.x - sh.rect[0]) as f32, (pt.y - sh.rect[1]) as f32, w, h);
+                over_dock(&m, &p, a, c) || hit(&m, &p, a, c).is_some()
+            }
+            _ => false,
+        };
+        if !on_dock && self.pointer.is_some() {
+            self.pointer = None;
+            self.dirty = true;
+        }
     }
 
     fn open_preview(&mut self, i: usize, slot: &Slot) {

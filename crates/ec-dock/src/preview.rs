@@ -19,9 +19,9 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, LoadCursorW, RegisterClassW, ShowWindow,
-    IDC_HAND, SW_SHOWNOACTIVATE, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WNDCLASSW, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, GetWindowRect, LoadCursorW, RegisterClassW,
+    ShowWindow, IDC_HAND, SW_SHOWNOACTIVATE, WM_DESTROY, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT,
+    WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 
 const CLASS_NAME: PCWSTR = w!("EclipseCustomDockPreview");
@@ -55,6 +55,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         WM_MOUSELEAVE => {
             TRACKING.with(|t| t.replace(false));
             push(Input::PreviewLeave);
+            LRESULT(0)
+        }
+        // A preview destroyed under the pointer never gets WM_MOUSELEAVE; without
+        // this reset no later preview would track the mouse again.
+        WM_DESTROY => {
+            TRACKING.with(|t| t.replace(false));
             LRESULT(0)
         }
         WM_LBUTTONUP => {
@@ -242,6 +248,17 @@ impl Preview {
     }
 
     /// The source window under a client point.
+    /// Whether a screen point is over the preview window.
+    pub fn contains(&self, x: i32, y: i32) -> bool {
+        let mut r = RECT::default();
+        // SAFETY: our own live window.
+        unsafe { GetWindowRect(self.hwnd, &mut r) }.is_ok()
+            && x >= r.left
+            && x < r.right
+            && y >= r.top
+            && y < r.bottom
+    }
+
     pub fn hit(&self, x: i32, y: i32) -> Option<isize> {
         self.thumbs
             .iter()
