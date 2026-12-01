@@ -77,6 +77,10 @@ export const WIDGET_CORNERS: readonly WidgetCorner[] = [
   'bottomRight',
 ];
 
+/** Mirrors `ec_core::dock::DockMonitor`. */
+export type DockMonitor = 'primary' | 'follow';
+export const DOCK_MONITORS: readonly DockMonitor[] = ['follow', 'primary'];
+
 export type DockPosition = 'bottom' | 'left' | 'right';
 export const DOCK_POSITIONS: readonly DockPosition[] = ['bottom', 'left', 'right'];
 
@@ -97,6 +101,7 @@ export interface DockSettings {
   hideTaskbar: boolean;
   launcher: boolean;
   winKey: boolean;
+  monitor: DockMonitor;
   reserveSpace: boolean;
   showRunning: boolean;
   bounce: boolean;
@@ -366,6 +371,7 @@ export const DEFAULT_SETTINGS: Settings = {
     hideTaskbar: true,
     launcher: true,
     winKey: true,
+    monitor: 'follow',
     reserveSpace: false,
     showRunning: true,
     bounce: true,

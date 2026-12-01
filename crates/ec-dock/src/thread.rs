@@ -6,7 +6,8 @@ use crate::window::{self, primary_monitor, DockWindow, Input, WM_APPBAR};
 use crate::{DockConfig, DockEvent, EventSink};
 use ec_core::dock::{
     self, bounce, drop_index, ease, hit, over_dock, place, slots, target_scales, DockItem,
-    DockPosition, Metrics, Placement, RunningApp, Slot, SlotKind, SlotNames, BOUNCE_SECONDS,
+    DockMonitor, DockPosition, Metrics, Placement, RunningApp, Slot, SlotKind, SlotNames,
+    BOUNCE_SECONDS,
 };
 use ec_win::apps::{self, Edge};
 use std::collections::HashMap;
@@ -198,6 +199,11 @@ struct State {
     /// Last lone Win press: on some Windows builds the system Start still
     /// opens, so it is closed again for a short while after the press.
     win_pressed: Option<Instant>,
+    /// Known monitors (primary first) and the one the dock is on.
+    monitors: Vec<([i32; 4], f32)>,
+    monitor: usize,
+    /// Cursor resting on another monitor's dock edge: which and since when.
+    edge: Option<(usize, Instant)>,
     fullscreen: bool,
     names: HashMap<String, String>,
     running: Vec<RunningApp>,
@@ -252,6 +258,9 @@ pub fn run(rx: Receiver<DockConfig>, thread_id: Arc<AtomicU32>, events: EventSin
         launcher_closed: None,
         start_screen: None,
         win_pressed: None,
+        monitors: window::monitors(),
+        monitor: 0,
+        edge: None,
         fullscreen: false,
         names: HashMap::new(),
         running: Vec::new(),
@@ -398,6 +407,11 @@ pub fn run(rx: Receiver<DockConfig>, thread_id: Arc<AtomicU32>, events: EventSin
             s.scan();
         }
 
+        if s.last_scan.is_none() {
+            // Monitors may have changed without a display message reaching us.
+            s.monitors = window::monitors();
+        }
+        let watching_edges = s.follow_cursor();
         let animating = s.step();
         if s.dirty || animating {
             s.dirty = false;
@@ -413,7 +427,7 @@ pub fn run(rx: Receiver<DockConfig>, thread_id: Arc<AtomicU32>, events: EventSin
 
         if animating || launcher_busy || guarding {
             wait(FRAME);
-        } else if s.launcher.is_some() {
+        } else if s.launcher.is_some() || watching_edges {
             // Caret blink and icons arriving from the catalog worker.
             wait(Duration::from_millis(100));
         } else {
@@ -435,7 +449,7 @@ impl State {
     }
 
     fn layout_rects(&self) -> ([i32; 4], [i32; 4], f32, bool) {
-        let (monitor, scale) = primary_monitor();
+        let (monitor, scale) = self.current_monitor();
         let m = self.metrics(scale);
         let pos = self.cfg().settings.position;
         let thickness = m.window_thickness() as i32;
@@ -947,6 +961,7 @@ impl State {
                 }
             }
             Input::Layout => {
+                self.monitors = window::monitors();
                 if let Some(r) = self.shown.as_mut().and_then(|s| s.renderer.as_mut()) {
                     r.clear_icons();
                 }
@@ -1067,6 +1082,54 @@ impl State {
                 self.last_scan = None;
             }
         }
+    }
+
+    fn current_monitor(&self) -> ([i32; 4], f32) {
+        let index = match self.cfg().settings.monitor {
+            DockMonitor::Primary => 0,
+            DockMonitor::Follow => self.monitor,
+        };
+        self.monitors
+            .get(index)
+            .or(self.monitors.first())
+            .copied()
+            .unwrap_or_else(primary_monitor)
+    }
+
+    /// macOS-like: the cursor resting on another monitor's dock edge moves
+    /// the dock there. True while watching (the loop then polls faster).
+    fn follow_cursor(&mut self) -> bool {
+        if self.cfg().settings.monitor != DockMonitor::Follow
+            || self.monitors.len() < 2
+            || self.drag.is_some()
+            || self.launcher.is_some()
+        {
+            self.edge = None;
+            return false;
+        }
+        let mut pt = POINT::default();
+        // SAFETY: fills a plain struct.
+        if unsafe { GetCursorPos(&mut pt) }.is_err() {
+            return true;
+        }
+        let rects: Vec<[i32; 4]> = self.monitors.iter().map(|m| m.0).collect();
+        match dock::edge_monitor(&rects, (pt.x, pt.y), self.position()) {
+            Some(i) if i != self.monitor.min(self.monitors.len() - 1) => match self.edge {
+                Some((j, since)) if j == i => {
+                    if since.elapsed() >= Duration::from_millis(dock::EDGE_DWELL_MS) {
+                        self.edge = None;
+                        self.monitor = i;
+                        if let Some(r) = self.shown.as_mut().and_then(|s| s.renderer.as_mut()) {
+                            r.clear_icons();
+                        }
+                        self.relayout();
+                    }
+                }
+                _ => self.edge = Some((i, Instant::now())),
+            },
+            _ => self.edge = None,
+        }
+        true
     }
 
     fn toggle_launcher(&mut self) {

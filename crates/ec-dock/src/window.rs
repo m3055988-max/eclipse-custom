@@ -152,6 +152,58 @@ fn register_class() {
     });
 }
 
+/// Every monitor as ([l, t, r, b], scale), the primary one first.
+pub fn monitors() -> Vec<([i32; 4], f32)> {
+    unsafe extern "system" fn collect(
+        mon: windows::Win32::Graphics::Gdi::HMONITOR,
+        _: windows::Win32::Graphics::Gdi::HDC,
+        _: *mut RECT,
+        data: LPARAM,
+    ) -> windows::core::BOOL {
+        // SAFETY: data is the &mut Vec below, alive during the enumeration.
+        unsafe { (*(data.0 as *mut Vec<windows::Win32::Graphics::Gdi::HMONITOR>)).push(mon) };
+        true.into()
+    }
+    let mut handles: Vec<windows::Win32::Graphics::Gdi::HMONITOR> = Vec::new();
+    // SAFETY: the callback only touches `handles`.
+    unsafe {
+        let _ = windows::Win32::Graphics::Gdi::EnumDisplayMonitors(
+            None,
+            None,
+            Some(collect),
+            LPARAM(&mut handles as *mut _ as isize),
+        );
+    }
+    let mut out: Vec<([i32; 4], f32, bool)> = handles
+        .into_iter()
+        .map(|mon| {
+            // SAFETY: plain queries on a monitor handle from the enumeration.
+            unsafe {
+                let mut info = MONITORINFO {
+                    cbSize: size_of::<MONITORINFO>() as u32,
+                    ..Default::default()
+                };
+                let _ = GetMonitorInfoW(mon, &mut info);
+                let r = info.rcMonitor;
+                let (mut dx, mut dy) = (96u32, 96u32);
+                let _ = GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &mut dx, &mut dy);
+                (
+                    [r.left, r.top, r.right, r.bottom],
+                    dx as f32 / 96.0,
+                    info.dwFlags & 1 != 0, // MONITORINFOF_PRIMARY
+                )
+            }
+        })
+        .collect();
+    out.sort_by_key(|m| (!m.2, m.0[0], m.0[1]));
+    let list: Vec<([i32; 4], f32)> = out.into_iter().map(|(r, s, _)| (r, s)).collect();
+    if list.is_empty() {
+        vec![primary_monitor()]
+    } else {
+        list
+    }
+}
+
 /// Primary monitor rectangle [l, t, r, b] and its scale (1.0 = 96 dpi).
 pub fn primary_monitor() -> ([i32; 4], f32) {
     // SAFETY: plain queries.
