@@ -8,6 +8,8 @@
 
 #![cfg(windows)]
 
+mod catalog;
+mod launcher;
 mod preview;
 mod render;
 mod thread;
@@ -30,8 +32,16 @@ pub struct DockLabels {
     /// Contains `{n}`.
     pub close_all: String,
     pub settings: String,
+    pub open_app: String,
     pub downloads: String,
     pub recycle_bin: String,
+    /// Launcher texts.
+    pub search: String,
+    pub all_apps: String,
+    pub nothing_found: String,
+    pub shut_down: String,
+    pub restart: String,
+    pub sign_out: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -52,6 +62,8 @@ pub enum DockEvent {
     /// Launch path of the pinned item to remove.
     Unpin(String),
     OpenSettings,
+    /// Show the Eclipse Custom window (its tray icon is hidden with the taskbar).
+    OpenApp,
     /// New order of the pinned items (launch paths) after a drag.
     Reorder(Vec<String>),
     /// The taskbar's pins, copied the first time the dock is shown.
@@ -62,6 +74,9 @@ pub type EventSink = Arc<dyn Fn(DockEvent) + Send + Sync>;
 
 /// Wakes the dock thread out of its message wait.
 pub(crate) const WM_WAKE: u32 = WM_APP + 7;
+
+/// Set by the Win key hook thread; the dock thread opens or closes the launcher.
+pub(crate) static LAUNCH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub struct Dock {
     tx: Sender<DockConfig>,

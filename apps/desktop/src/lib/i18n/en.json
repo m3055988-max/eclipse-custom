@@ -430,7 +430,11 @@
     "previews": "Window previews on hover",
     "dragTip": "Drag pinned icons to reorder; drag one far up to unpin it.",
     "hideTaskbar": "Remove the taskbar completely",
-    "hideTaskbarHint": "The usual taskbar no longer slides up on hover — only the dock is on screen. Works together with auto-hide. The taskbar comes back when the dock is turned off, on quit, “Reset everything”, uninstall and an Explorer restart."
+    "hideTaskbarHint": "The usual taskbar no longer slides up on hover — only the dock is on screen. Works together with auto-hide. The taskbar comes back when the dock is turned off, on quit, “Reset everything”, uninstall and an Explorer restart.",
+    "launcher": "Eclipse Start",
+    "launcherHint": "The Start button in the dock opens a glass panel with search and every app — it grows right out of the dock.",
+    "winKey": "Open with the Win key",
+    "winKeyHint": "A lone Win press opens Eclipse Start; Win+E, Win+D, Win+L and other shortcuts work as usual. Only while the dock is on screen — in fullscreen games Win behaves as in Windows."
   },
   "glass": {
     "title": "Glass",

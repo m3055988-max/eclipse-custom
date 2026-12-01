@@ -45,6 +45,7 @@ pub enum Input {
     PreviewLeave,
     /// Client coordinates inside the preview window.
     PreviewClick(i32, i32),
+    Launcher(crate::launcher::LauncherInput),
 }
 
 thread_local! {

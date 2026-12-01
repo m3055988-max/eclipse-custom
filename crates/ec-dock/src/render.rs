@@ -84,7 +84,7 @@ pub struct Renderer {
     icons: HashMap<String, Option<ID2D1Bitmap1>>,
 }
 
-fn create_d3d(software: bool) -> Result<ID3D11Device> {
+pub(crate) fn create_d3d(software: bool) -> Result<ID3D11Device> {
     let drivers = if software {
         vec![D3D_DRIVER_TYPE_WARP]
     } else {

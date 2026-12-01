@@ -76,6 +76,20 @@
         onchange={(v) => settings.updateDock({ hideTaskbar: v })}
       />
     </SettingRow>
+    <SettingRow id="dock-launcher" title={t('dock.launcher')} hint={t('dock.launcherHint')}>
+      <Toggle
+        labelledby="dock-launcher"
+        checked={d.launcher}
+        onchange={(v) => settings.updateDock({ launcher: v })}
+      />
+    </SettingRow>
+    <SettingRow id="dock-winkey" title={t('dock.winKey')} hint={t('dock.winKeyHint')}>
+      <Toggle
+        labelledby="dock-winkey"
+        checked={d.winKey}
+        onchange={(v) => settings.updateDock({ winKey: v })}
+      />
+    </SettingRow>
     <SettingRow id="dock-reserve" title={t('dock.reserve')} hint={t('dock.reserveHint')}>
       <Toggle
         labelledby="dock-reserve"

@@ -15,9 +15,16 @@ struct FileLogger {
 impl Log for FileLogger {
     fn enabled(&self, metadata: &Metadata) -> bool {
         // Our own crates log at info; dependencies only warnings and errors.
-        let ours = ["eclipse_custom", "ec_core", "ec_win", "ec_overlay"]
-            .iter()
-            .any(|m| metadata.target().starts_with(m));
+        let ours = [
+            "eclipse_custom",
+            "ec_core",
+            "ec_win",
+            "ec_overlay",
+            "ec_dock",
+            "ec_discord",
+        ]
+        .iter()
+        .any(|m| metadata.target().starts_with(m));
         metadata.level()
             <= if ours {
                 log::Level::Info

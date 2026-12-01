@@ -41,8 +41,15 @@ fn main() {
             close_window: "Закрыть окно".into(),
             close_all: "Закрыть все окна ({n})".into(),
             settings: "Настройки дока".into(),
+            open_app: "Открыть Eclipse Custom".into(),
             downloads: "Загрузки".into(),
             recycle_bin: "Корзина".into(),
+            search: "Поиск программ".into(),
+            all_apps: "Все приложения".into(),
+            nothing_found: "Ничего не найдено".into(),
+            shut_down: "Завершение работы".into(),
+            restart: "Перезагрузка".into(),
+            sign_out: "Выйти из системы".into(),
         },
     });
     std::thread::sleep(std::time::Duration::from_secs(secs));
