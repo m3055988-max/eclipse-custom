@@ -43,7 +43,8 @@ type Callback = Box<dyn Fn(SystemSignals) + Send>;
 type SessionEndCallback = Box<dyn Fn() + Send>;
 
 struct Watcher {
-    callback: Callback,
+    /// Shared so it can be called without holding the RefCell borrow.
+    callback: std::rc::Rc<dyn Fn(SystemSignals)>,
     on_session_end: SessionEndCallback,
     own_pid: u32,
     session_locked: bool,
@@ -79,7 +80,7 @@ pub fn spawn_system_watcher(
 fn run(callback: Callback, on_session_end: SessionEndCallback) -> windows::core::Result<()> {
     WATCHER.with(|w| {
         *w.borrow_mut() = Some(Watcher {
-            callback,
+            callback: std::rc::Rc::from(callback as Box<dyn Fn(SystemSignals)>),
             on_session_end,
             own_pid: unsafe { GetCurrentProcessId() },
             session_locked: false,
@@ -204,23 +205,49 @@ fn with_watcher(f: impl FnOnce(&mut Watcher)) {
     });
 }
 
+thread_local! {
+    /// A report is running; nested events only ask for one more round.
+    static REPORTING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static AGAIN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// Collects a snapshot and hands it to the callback.
+///
+/// The callback may make calls that pump sent messages (SendMessage to the
+/// shell, broadcasts), which can deliver another event to this thread while
+/// it runs. So the RefCell is not borrowed during the callback, and a nested
+/// report is turned into one more round afterwards instead of re-entering
+/// the callback.
 fn report() {
-    WATCHER.with(|w| {
-        let guard = w.borrow();
-        let Some(watcher) = guard.as_ref() else {
-            return;
-        };
-        let (foreground_process, foreground_fullscreen) = foreground_state(watcher.own_pid);
-        let signals = SystemSignals {
-            foreground_process,
-            foreground_fullscreen,
-            session_locked: watcher.session_locked,
-            display_off: watcher.display_off,
-            battery_saver: battery_saver_on(),
-        };
-        (watcher.callback)(signals);
-    });
+    if REPORTING.with(|r| r.replace(true)) {
+        AGAIN.with(|a| a.set(true));
+        return;
+    }
+    loop {
+        AGAIN.with(|a| a.set(false));
+        let snapshot = WATCHER.with(|w| {
+            let guard = w.borrow();
+            let watcher = guard.as_ref()?;
+            let (foreground_process, foreground_fullscreen) = foreground_state(watcher.own_pid);
+            Some((
+                watcher.callback.clone(),
+                SystemSignals {
+                    foreground_process,
+                    foreground_fullscreen,
+                    session_locked: watcher.session_locked,
+                    display_off: watcher.display_off,
+                    battery_saver: battery_saver_on(),
+                },
+            ))
+        });
+        if let Some((callback, signals)) = snapshot {
+            callback(signals);
+        }
+        if !AGAIN.with(|a| a.get()) {
+            break;
+        }
+    }
+    REPORTING.with(|r| r.set(false));
 }
 
 /// Desktop, taskbar, Alt+Tab / Task View, Start and Search cover the monitor
