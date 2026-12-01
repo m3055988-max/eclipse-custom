@@ -450,6 +450,55 @@ pub fn next_preset_id<'a>(presets: &'a [Preset], current: &str) -> Option<&'a st
     Some(presets[(i + 1) % presets.len()].id.as_str())
 }
 
+/// What the desktop widget shows, taken from the activity sent to Discord.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct WidgetCard {
+    /// The "game" name (activity `name`) or the app name.
+    pub title: String,
+    pub details: Option<String>,
+    pub state: Option<String>,
+    /// Unix seconds: elapsed timer start or countdown end.
+    pub start: Option<u64>,
+    pub end: Option<u64>,
+    /// Name of the preset on screen.
+    pub preset: String,
+}
+
+pub fn widget_card(activity: &Value, fallback_title: &str, preset: &str) -> WidgetCard {
+    let text = |k: &str| {
+        activity
+            .get(k)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+    };
+    let stamp = |k: &str| {
+        activity
+            .get("timestamps")
+            .and_then(|t| t.get(k))
+            .and_then(Value::as_u64)
+    };
+    WidgetCard {
+        title: text("name").unwrap_or_else(|| fallback_title.to_string()),
+        details: text("details"),
+        state: text("state"),
+        start: stamp("start"),
+        end: stamp("end"),
+        preset: preset.to_string(),
+    }
+}
+
+/// `m:ss` under an hour, `h:mm:ss` above.
+pub fn format_clock(secs: u64) -> String {
+    let (h, m, s) = (secs / 3600, secs / 60 % 60, secs % 60);
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -738,5 +787,31 @@ mod tests {
         assert_eq!(next_preset_id(&presets, "b"), Some("a"));
         assert_eq!(next_preset_id(&presets, "gone"), Some("a"));
         assert_eq!(next_preset_id(&[], "a"), None);
+    }
+
+    #[test]
+    fn widget_card_reads_the_activity() {
+        let a = json!({
+            "name": "Тестовая игра",
+            "details": " Уровень 3 ",
+            "state": "",
+            "timestamps": { "start": 100 }
+        });
+        let c = widget_card(&a, "Eclipse Custom", "Eclipse");
+        assert_eq!(c.title, "Тестовая игра");
+        assert_eq!(c.details.as_deref(), Some("Уровень 3"));
+        assert_eq!(c.state, None);
+        assert_eq!((c.start, c.end), (Some(100), None));
+        assert_eq!(
+            widget_card(&json!({}), "Eclipse Custom", "x").title,
+            "Eclipse Custom"
+        );
+    }
+
+    #[test]
+    fn clock_format() {
+        assert_eq!(format_clock(0), "0:00");
+        assert_eq!(format_clock(65), "1:05");
+        assert_eq!(format_clock(3600 + 2 * 60 + 3), "1:02:03");
     }
 }

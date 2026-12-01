@@ -396,6 +396,17 @@
         "6": "Su"
       },
       "empty": "No rules yet."
+    },
+    "widget": {
+      "title": "Desktop widget",
+      "hint": "A glass card with what Discord shows right now: game, lines and timer. Click for the next preset, right-click for the preset list. Hidden in fullscreen games.",
+      "corner": "Screen corner",
+      "corners": {
+        "topLeft": "↖ Top left",
+        "topRight": "↗ Top right",
+        "bottomLeft": "↙ Bottom left",
+        "bottomRight": "↘ Bottom right"
+      }
     }
   },
   "dock": {

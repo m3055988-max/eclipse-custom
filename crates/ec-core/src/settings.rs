@@ -180,6 +180,21 @@ pub struct DiscordSettings {
     pub hide_in_games: bool,
     /// Ctrl+Alt+D switches to the next preset.
     pub hotkey_enabled: bool,
+    /// Companion widget on the desktop showing the current status.
+    pub widget: bool,
+    pub widget_corner: WidgetCorner,
+}
+
+/// Screen corner of the Discord widget.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WidgetCorner {
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    /// Above the dock: the top corners hold window title buttons.
+    #[default]
+    BottomRight,
 }
 
 impl Default for DiscordSettings {
@@ -195,6 +210,8 @@ impl Default for DiscordSettings {
             idle_preset: Some("away".into()),
             hide_in_games: true,
             hotkey_enabled: true,
+            widget: true,
+            widget_corner: WidgetCorner::BottomRight,
         }
     }
 }

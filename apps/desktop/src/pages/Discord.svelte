@@ -4,6 +4,7 @@
   import Card from '../lib/components/Card.svelte';
   import DiscordPreview from '../lib/components/DiscordPreview.svelte';
   import RangeSlider from '../lib/components/RangeSlider.svelte';
+  import Segmented from '../lib/components/Segmented.svelte';
   import SettingRow from '../lib/components/SettingRow.svelte';
   import Toggle from '../lib/components/Toggle.svelte';
   import { t } from '../lib/i18n/i18n.svelte';
@@ -12,6 +13,8 @@
     ACTIVITY_KINDS,
     DISCORD_ASSETS,
     STATUS_DISPLAYS,
+    WIDGET_CORNERS,
+    type WidgetCorner,
     isValidAppId,
     minutesToTime,
     newPresetId,
@@ -161,6 +164,26 @@
         onchange={(v) => settings.updateDiscord({ hideInGames: v })}
       />
     </SettingRow>
+    <SettingRow id="dc-widget" title={t('discord.widget.title')} hint={t('discord.widget.hint')}>
+      <Toggle
+        labelledby="dc-widget"
+        checked={d.widget}
+        onchange={(v) => settings.updateDiscord({ widget: v })}
+      />
+    </SettingRow>
+    {#if d.widget}
+      <SettingRow id="dc-widget-corner" title={t('discord.widget.corner')}>
+        <Segmented
+          labelledby="dc-widget-corner"
+          value={d.widgetCorner}
+          options={WIDGET_CORNERS.map((v) => ({
+            value: v,
+            label: t(`discord.widget.corners.${v}`),
+          }))}
+          onchange={(v: WidgetCorner) => settings.updateDiscord({ widgetCorner: v })}
+        />
+      </SettingRow>
+    {/if}
     <RangeSlider
       id="dc-idle"
       title={t('discord.general.idle')}

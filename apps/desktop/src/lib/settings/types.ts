@@ -68,6 +68,15 @@ export interface GlassSettings {
   apps: string[];
 }
 
+/** Mirrors `ec_core::settings::WidgetCorner`. */
+export type WidgetCorner = 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight';
+export const WIDGET_CORNERS: readonly WidgetCorner[] = [
+  'topLeft',
+  'topRight',
+  'bottomLeft',
+  'bottomRight',
+];
+
 export type DockPosition = 'bottom' | 'left' | 'right';
 export const DOCK_POSITIONS: readonly DockPosition[] = ['bottom', 'left', 'right'];
 
@@ -143,6 +152,8 @@ export interface DiscordSettings {
   idlePreset: string | null;
   hideInGames: boolean;
   hotkeyEnabled: boolean;
+  widget: boolean;
+  widgetCorner: WidgetCorner;
 }
 
 /** Mirrors `discord::UiStatus`. */
@@ -428,6 +439,8 @@ export const DEFAULT_SETTINGS: Settings = {
     idlePreset: 'away',
     hideInGames: true,
     hotkeyEnabled: true,
+    widget: true,
+    widgetCorner: 'bottomRight',
   },
 };
 

@@ -43,6 +43,8 @@ struct Inner {
     status: Status,
     /// Preset currently shown and since when (Unix seconds).
     shown: Option<(String, u64)>,
+    /// The activity last sent to Discord (for the widget).
+    last: Option<Value>,
 }
 
 pub struct DiscordService {
@@ -64,6 +66,7 @@ impl DiscordService {
             if let Some(service) = handle.try_state::<DiscordService>() {
                 service.lock().status = status;
                 let _ = handle.emit(STATUS_EVENT, ui_status(&handle));
+                crate::widget::sync(&handle);
             }
         });
         // Periodic refresh for idle time, schedule windows and variables.
@@ -79,8 +82,18 @@ impl DiscordService {
             inner: Mutex::new(Inner {
                 status: Status::Idle,
                 shown: None,
+                last: None,
             }),
         }
+    }
+
+    /// The activity on screen and the id of its preset.
+    pub fn current(&self) -> (Option<Value>, Option<String>) {
+        let inner = self.lock();
+        (
+            inner.last.clone(),
+            inner.shown.as_ref().map(|(id, _)| id.clone()),
+        )
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
@@ -233,10 +246,12 @@ pub fn sync<R: Runtime>(app: &AppHandle<R>) {
             }
         },
     };
+    service.lock().last = payload.clone();
     session.set_module_active(Module::Discord, payload.is_some());
     service.client.set_app_id(app_id.as_deref().unwrap_or(""));
     service.client.set_activity(payload);
     let _ = app.emit(STATUS_EVENT, ui_status(app));
+    crate::widget::sync(app);
 }
 
 fn update<R: Runtime>(app: &AppHandle<R>, f: impl FnOnce(&mut Settings)) {
