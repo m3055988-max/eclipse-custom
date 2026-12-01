@@ -470,5 +470,19 @@
         "3": "Press Save. Disable undoes it in Windhawk — Eclipse Custom writes nothing into its settings."
       }
     }
+  },
+  "updates": {
+    "title": "Updates",
+    "check": "Check for updates at startup",
+    "checkHint": "One request to GitHub Releases at startup. Off by default — the app makes no network requests without your consent.",
+    "current": "Installed version {version}",
+    "checkNow": "Check now",
+    "install": "Install {version}",
+    "states": {
+      "checking": "Checking…",
+      "none": "You have the latest version.",
+      "installing": "Downloading and verifying the signature… The app will restart by itself.",
+      "error": "Could not check for or install the update. Try again later."
+    }
   }
 }

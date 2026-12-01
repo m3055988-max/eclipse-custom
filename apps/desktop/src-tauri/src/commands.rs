@@ -181,6 +181,16 @@ pub fn open_windhawk(target: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub async fn check_update(app: AppHandle) -> Result<Option<crate::updater::UpdateInfo>, String> {
+    crate::updater::check(&app).await
+}
+
+#[tauri::command]
+pub async fn install_update(app: AppHandle) -> Result<(), String> {
+    crate::updater::install(&app).await
+}
+
+#[tauri::command]
 pub fn get_discord_status(app: AppHandle) -> discord::UiStatus {
     discord::ui_status(&app)
 }

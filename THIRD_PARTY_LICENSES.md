@@ -4,7 +4,7 @@
 
 | Компонент | Назначение | Лицензия |
 |---|---|---|
-| [Tauri](https://tauri.app) 2 и плагины autostart, dialog, global-shortcut, notification, single-instance | Каркас приложения | MIT или Apache-2.0 |
+| [Tauri](https://tauri.app) 2 и плагины autostart, dialog, global-shortcut, notification, single-instance, updater | Каркас приложения | MIT или Apache-2.0 |
 | [serde](https://serde.rs), serde_json | Сериализация настроек | MIT или Apache-2.0 |
 | [thiserror](https://github.com/dtolnay/thiserror) | Типы ошибок | MIT или Apache-2.0 |
 | [windows](https://github.com/microsoft/windows-rs), windows-numerics | Win32, Direct2D, DirectComposition | MIT или Apache-2.0 |

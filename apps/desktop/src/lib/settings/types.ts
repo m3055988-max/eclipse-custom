@@ -20,6 +20,7 @@ export interface Settings {
   alwaysPauseApps: string[];
   pauseHotkeyEnabled: boolean;
   uiHardwareAcceleration: boolean;
+  checkUpdates: boolean;
   effectsEnabled: boolean;
   seasonChoice: SeasonChoice;
   effectDensity: number;
@@ -321,6 +322,7 @@ export const DEFAULT_SETTINGS: Settings = {
   alwaysPauseApps: [],
   pauseHotkeyEnabled: true,
   uiHardwareAcceleration: false,
+  checkUpdates: false,
   effectsEnabled: true,
   seasonChoice: 'auto',
   effectDensity: 100,

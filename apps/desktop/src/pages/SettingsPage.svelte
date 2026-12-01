@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { FileDown, RotateCcw } from '@lucide/svelte';
+  import { Download, FileDown, RefreshCw, RotateCcw } from '@lucide/svelte';
+  import { invoke, isTauri } from '@tauri-apps/api/core';
+  import { listen } from '@tauri-apps/api/event';
   import AppList from '../lib/components/AppList.svelte';
   import ConfirmDialog from '../lib/components/ConfirmDialog.svelte';
   import Card from '../lib/components/Card.svelte';
@@ -22,6 +24,41 @@
   onMount(async () => {
     platform = await settings.platformInfo();
   });
+
+  // Updates (opt-in, ADR-0075).
+  type UpdateInfo = { version: string; notes: string | null };
+  type UpdateState = 'idle' | 'checking' | 'none' | 'available' | 'installing' | 'error';
+  let update = $state<UpdateInfo | null>(null);
+  let updateState = $state<UpdateState>('idle');
+  onMount(() => {
+    if (!isTauri()) return;
+    const off = listen<UpdateInfo>('update-available', (e) => {
+      update = e.payload;
+      updateState = 'available';
+    });
+    return () => void off.then((f) => f());
+  });
+
+  async function checkUpdate() {
+    if (!isTauri()) return;
+    updateState = 'checking';
+    try {
+      update = await invoke<UpdateInfo | null>('check_update');
+      updateState = update ? 'available' : 'none';
+    } catch {
+      updateState = 'error';
+    }
+  }
+
+  async function installUpdate() {
+    updateState = 'installing';
+    try {
+      // On success the installer closes the app and starts the new version.
+      await invoke('install_update');
+    } catch {
+      updateState = 'error';
+    }
+  }
 
   let confirming = $state(false);
   let notice = $state<string | null>(null);
@@ -84,6 +121,41 @@
         onchange={(v) => settings.update({ closeToTray: v })}
       />
     </SettingRow>
+  </Card>
+
+  <Card title={t('updates.title')}>
+    <SettingRow id="set-updates" title={t('updates.check')} hint={t('updates.checkHint')}>
+      <Toggle
+        labelledby="set-updates"
+        checked={settings.value.checkUpdates}
+        onchange={(v) => settings.update({ checkUpdates: v })}
+      />
+    </SettingRow>
+    <div class="updates">
+      <span class="version">{t('updates.current', { version: settings.info.version })}</span>
+      {#if updateState === 'available' && update}
+        <button type="button" class="btn" onclick={installUpdate}>
+          <Download size={16} strokeWidth={2} aria-hidden="true" />{t('updates.install', {
+            version: update.version,
+          })}
+        </button>
+      {:else}
+        <button
+          type="button"
+          class="btn"
+          disabled={updateState === 'checking' || updateState === 'installing'}
+          onclick={checkUpdate}
+        >
+          <RefreshCw size={16} strokeWidth={2} aria-hidden="true" />{t('updates.checkNow')}
+        </button>
+      {/if}
+    </div>
+    {#if updateState !== 'idle' && updateState !== 'available'}
+      <p class="notice" role="status">{t(`updates.states.${updateState}`)}</p>
+    {/if}
+    {#if updateState === 'available' && update?.notes}
+      <p class="notes">{update.notes}</p>
+    {/if}
   </Card>
 
   <Card title={t('performance.title')}>
@@ -286,6 +358,23 @@
   .btn.danger {
     border-color: color-mix(in srgb, var(--danger) 60%, var(--line));
     color: var(--danger);
+  }
+  .updates {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 12px;
+  }
+  .version {
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .notes {
+    margin-top: 8px;
+    color: var(--muted);
+    font-size: 13px;
+    white-space: pre-line;
   }
   .notice {
     color: var(--success);
