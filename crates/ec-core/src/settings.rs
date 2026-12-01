@@ -71,6 +71,8 @@ pub struct Settings {
     /// saves ~77 MB while the window is open (see docs/PERF.md). Overlays are
     /// rendered natively and are not affected.
     pub ui_hardware_acceleration: bool,
+    /// Opt-in: look for a new version on GitHub Releases at startup.
+    pub check_updates: bool,
 
     // Seasonal effects (slice 3).
     pub effects_enabled: bool,
@@ -297,6 +299,7 @@ impl Default for Settings {
             always_pause_apps: Vec::new(),
             pause_hotkey_enabled: true,
             ui_hardware_acceleration: false,
+            check_updates: false,
             effects_enabled: true,
             season_choice: SeasonChoice::Auto,
             effect_density: 100,
@@ -691,6 +694,7 @@ mod tests {
         assert!(s.pause_on_fullscreen && s.pause_on_battery_saver && s.pause_hotkey_enabled);
         assert!(!s.effects_paused);
         assert!(!s.ui_hardware_acceleration);
+        assert!(!s.check_updates, "no network without consent");
     }
 
     #[test]

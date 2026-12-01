@@ -26,6 +26,8 @@ pub enum Key {
     DockSettings,
     DockDownloads,
     DockRecycleBin,
+    UpdateTitle,
+    UpdateBody,
 }
 
 pub fn tr(lang: Language, key: Key) -> &'static str {
@@ -36,6 +38,10 @@ pub fn tr(lang: Language, key: Key) -> &'static str {
         (Language::Ru, Key::DockDownloads) => "Загрузки",
         (Language::Ru, Key::DockRecycleBin) => "Корзина",
         (Language::En, Key::DockDownloads) => "Downloads",
+        (Language::Ru, Key::UpdateTitle) => "Доступно обновление Eclipse Custom",
+        (Language::Ru, Key::UpdateBody) => "Версия {version}. Установить можно в «Настройках».",
+        (Language::En, Key::UpdateTitle) => "Eclipse Custom update available",
+        (Language::En, Key::UpdateBody) => "Version {version}. Install it from Settings.",
         (Language::En, Key::DockRecycleBin) => "Recycle Bin",
         (Language::Ru, Key::DockOpenNew) => "Открыть новое окно",
         (Language::Ru, Key::DockPin) => "Закрепить в доке",

@@ -16,6 +16,7 @@ mod overlay;
 mod session;
 mod state;
 mod tray;
+mod updater;
 mod window;
 
 use ec_core::journal::JournalStore;
@@ -31,6 +32,16 @@ const MINIMIZED_ARG: &str = "--minimized";
 const QUIT_ARG: &str = "--quit";
 /// Run by the uninstaller: undo every system change, then exit.
 const UNINSTALL_ARG: &str = "--uninstall";
+
+/// Undoes live changes (Discord status, dock and taskbar, window glass) and
+/// marks the run as clean. Also used before an update ends the process.
+pub fn prepare_exit<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    app.state::<discord::DiscordService>().shutdown();
+    dock::shutdown(app);
+    glass::shutdown(app);
+    app.state::<session::Session>().clean_exit();
+    log::info!("clean exit");
+}
 
 fn main() {
     let app = tauri::Builder::default()
@@ -52,6 +63,7 @@ fn main() {
             Some(vec![MINIMIZED_ARG]),
         ))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(hotkey::plugin())
         .setup(|app| {
@@ -66,6 +78,7 @@ fn main() {
             log::info!("Eclipse Custom {} starting", app.package_info().version);
             app.manage(session::Session::start(SessionStore::new(&data_dir)));
             app.manage(maintenance::UsageMeter::default());
+            app.manage(updater::Pending::default());
             let store = SettingsStore::new(&data_dir);
             let outcome = store.load()?;
             if let Some(backup) = &outcome.corrupt_backup {
@@ -139,6 +152,7 @@ fn main() {
                 move || end_handle.state::<session::Session>().clean_exit(),
             );
             cursors::spawn_seasonal_watch(app.handle().clone());
+            updater::check_on_startup(app.handle());
 
             let start_minimized = std::env::args().any(|a| a == MINIMIZED_ARG);
             if !start_minimized {
@@ -165,6 +179,8 @@ fn main() {
             commands::get_platform_info,
             commands::get_discord_status,
             commands::get_windhawk_status,
+            commands::check_update,
+            commands::install_update,
             commands::open_windhawk,
             commands::validate_preset,
             commands::preview_activity,
@@ -177,12 +193,7 @@ fn main() {
 
     app.run(|app, event| {
         if let RunEvent::Exit = event {
-            // Clear the Discord status before leaving.
-            app.state::<discord::DiscordService>().shutdown();
-            dock::shutdown(app);
-            glass::shutdown(app);
-            app.state::<session::Session>().clean_exit();
-            log::info!("clean exit");
+            prepare_exit(app);
         }
         // Closing the last window must not quit: the app lives on in the tray.
         // An explicit app.exit(code) carries Some(code) and is let through.

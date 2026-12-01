@@ -15,6 +15,7 @@ cd apps/desktop
 npm install
 npm run tauri dev      # запуск в режиме разработки
 npm run tauri build    # установщик NSIS в target/release/bundle/nsis (удаление откатывает все изменения системы)
+                       # нужен ключ подписи обновлений: $env:TAURI_SIGNING_PRIVATE_KEY = Get-Content ~/.tauri/eclipse-custom.key -Raw
 ```
 
 Проверки: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `npm run check`, `npm run lint`, `npm test`.
