@@ -29,14 +29,19 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 const MINIMIZED_ARG: &str = "--minimized";
 /// Asks an already running instance to exit cleanly.
 const QUIT_ARG: &str = "--quit";
+/// Run by the uninstaller: undo every system change, then exit.
+const UNINSTALL_ARG: &str = "--uninstall";
 
 fn main() {
     let app = tauri::Builder::default()
         // Must be registered first: a second launch focuses the running instance.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            if args.iter().any(|a| a == QUIT_ARG) {
+            if args.iter().any(|a| a == UNINSTALL_ARG) {
+                maintenance::uninstall_cleanup(app);
+                app.exit(0);
+            } else if args.iter().any(|a| a == QUIT_ARG) {
                 // `eclipse-custom.exe --quit`: clean exit of the running
-                // instance (used by tests and, later, the installer).
+                // instance (used by tests and the installer).
                 app.exit(0);
             } else {
                 window::show_main_window(app);
@@ -108,6 +113,14 @@ fn main() {
             app.manage(discord::DiscordService::spawn(app.handle().clone()));
             app.manage(dock::DockService::spawn(app.handle().clone()));
             app.manage(glass::GlassService::spawn());
+
+            if std::env::args().any(|a| a == UNINSTALL_ARG) {
+                // No other instance was running: clean up from the journal
+                // (a crashed run may have left the taskbar or cursors changed).
+                maintenance::uninstall_cleanup(app.handle());
+                app.state::<session::Session>().clean_exit();
+                std::process::exit(0);
+            }
 
             tray::create(app.handle(), lang, paused)?;
             hotkey::apply(app.handle(), hotkey_enabled);
