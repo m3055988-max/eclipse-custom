@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { FileDown, RotateCcw } from '@lucide/svelte';
   import AppList from '../lib/components/AppList.svelte';
+  import ConfirmDialog from '../lib/components/ConfirmDialog.svelte';
   import Card from '../lib/components/Card.svelte';
   import LoadSlider from '../lib/components/LoadSlider.svelte';
   import Segmented from '../lib/components/Segmented.svelte';
@@ -15,6 +17,20 @@
     { value: 'ru', label: 'Русский' },
     { value: 'en', label: 'English' },
   ];
+  let confirming = $state(false);
+  let notice = $state<string | null>(null);
+
+  async function resetAll() {
+    confirming = false;
+    notice = null;
+    if (await settings.resetAll()) notice = t('maintenance.done');
+  }
+
+  async function exportDiagnostics() {
+    notice = null;
+    if (await settings.exportDiagnostics()) notice = t('maintenance.exported');
+  }
+
   // Running apps with windows, refreshed whenever an exception field gets focus.
   let suggestions = $state<string[]>([]);
   async function loadSuggestions() {
@@ -166,6 +182,39 @@
     </SettingRow>
   </Card>
 
+  <Card title={t('maintenance.title')}>
+    <div class="maint">
+      <div>
+        <div class="maint-title">{t('maintenance.exportTitle')}</div>
+        <p class="maint-hint">{t('maintenance.exportHint')}</p>
+      </div>
+      <button type="button" class="btn" onclick={exportDiagnostics}>
+        <FileDown size={16} strokeWidth={2} aria-hidden="true" />{t('maintenance.exportButton')}
+      </button>
+    </div>
+    <div class="maint">
+      <div>
+        <div class="maint-title">{t('maintenance.resetTitle')}</div>
+        <p class="maint-hint">{t('maintenance.resetHint')}</p>
+      </div>
+      <button type="button" class="btn danger" onclick={() => (confirming = true)}>
+        <RotateCcw size={16} strokeWidth={2} aria-hidden="true" />{t('maintenance.resetButton')}
+      </button>
+    </div>
+    {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+  </Card>
+
+  {#if confirming}
+    <ConfirmDialog
+      title={t('maintenance.confirmTitle')}
+      body={t('maintenance.confirmBody')}
+      confirmLabel={t('maintenance.confirm')}
+      cancelLabel={t('maintenance.cancel')}
+      oncancel={() => (confirming = false)}
+      onconfirm={resetAll}
+    />
+  {/if}
+
   <Card title={t('settings.about')}>
     <dl>
       <dt>{t('settings.version')}</dt>
@@ -191,6 +240,46 @@
   h1 {
     font-size: 22px;
     font-weight: 600;
+  }
+  .maint {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 14px 0;
+  }
+  .maint + .maint {
+    border-top: 1px solid var(--line);
+  }
+  .maint-title {
+    font-weight: 500;
+  }
+  .maint-hint {
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .btn {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface-3);
+    cursor: pointer;
+  }
+  .btn:hover {
+    border-color: var(--muted);
+  }
+  .btn.danger {
+    border-color: color-mix(in srgb, var(--danger) 60%, var(--line));
+    color: var(--danger);
+  }
+  .notice {
+    color: var(--success);
+    font-size: 13px;
   }
   .load {
     padding: 14px 0;

@@ -3,6 +3,7 @@ import { dictionaries, lookup } from '../i18n/translate';
 import {
   CURSOR_CATEGORIES,
   cursorPixels,
+  formatCpu,
   TRAIL_STYLES,
   LOAD_LEVELS,
   LOAD_LEVEL_INFO,
@@ -30,6 +31,7 @@ describe('shouldReduceMotion', () => {
 describe('pauseReasonText', () => {
   const reasons: PauseReason[] = [
     { kind: 'manual' },
+    { kind: 'safeMode' },
     { kind: 'sessionLocked' },
     { kind: 'displayOff' },
     { kind: 'fullscreen', process: null },
@@ -114,6 +116,15 @@ describe('cursors', () => {
     for (const s of TRAIL_STYLES) {
       expect(lookup(dictionaries.ru, `cursors.trails.${s}`), s).toBeTypeOf('string');
     }
+  });
+});
+
+describe('formatCpu', () => {
+  it('formats per locale with one decimal', () => {
+    expect(formatCpu(0.22, 'en')).toBe('0.2%');
+    expect(formatCpu(0.22, 'ru')).toBe('0,2 %');
+    expect(formatCpu(0, 'en')).toBe('0.0%');
+    expect(formatCpu(0.01, 'en')).toBe('< 0.1%');
   });
 });
 

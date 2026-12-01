@@ -9,6 +9,7 @@ rust-version.workspace = true
 
 [dependencies]
 ec-core = { path = "../ec-core" }
+log.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-numerics = "0.3"

@@ -30,19 +30,21 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetClassNameW, GetForegroundWindow,
     GetMessageW, GetWindowLongW, GetWindowRect, IsIconic, IsZoomed, RegisterClassW, SetTimer,
-    TranslateMessage, DEVICE_NOTIFY_WINDOW_HANDLE, EVENT_SYSTEM_FOREGROUND, GWL_STYLE,
-    HWND_MESSAGE, MSG, PBT_POWERSETTINGCHANGE, WINDOW_EX_STYLE, WINDOW_STYLE,
-    WINEVENT_OUTOFCONTEXT, WM_POWERBROADCAST, WM_TIMER, WM_WTSSESSION_CHANGE, WNDCLASSW,
-    WS_CAPTION, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
+    TranslateMessage, DEVICE_NOTIFY_WINDOW_HANDLE, EVENT_SYSTEM_FOREGROUND, GWL_STYLE, MSG,
+    PBT_POWERSETTINGCHANGE, WINEVENT_OUTOFCONTEXT, WM_ENDSESSION, WM_POWERBROADCAST,
+    WM_QUERYENDSESSION, WM_TIMER, WM_WTSSESSION_CHANGE, WNDCLASSW, WS_CAPTION, WS_EX_TOOLWINDOW,
+    WS_POPUP, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
 };
 
 const TICK_MS: u32 = 1000;
 const TIMER_ID: usize = 1;
 
 type Callback = Box<dyn Fn(SystemSignals) + Send>;
+type SessionEndCallback = Box<dyn Fn() + Send>;
 
 struct Watcher {
     callback: Callback,
+    on_session_end: SessionEndCallback,
     own_pid: u32,
     session_locked: bool,
     display_off: bool,
@@ -55,31 +57,39 @@ thread_local! {
 }
 
 /// Starts the watcher thread. `callback` is invoked on that thread on every
-/// event and every second with a fresh snapshot.
-pub fn spawn_system_watcher(callback: impl Fn(SystemSignals) + Send + 'static) {
+/// event and every second with a fresh snapshot. `on_session_end` runs when
+/// Windows signs out, restarts or shuts down (the process is then terminated
+/// without a normal exit, so this is the last chance to record a clean end).
+pub fn spawn_system_watcher(
+    callback: impl Fn(SystemSignals) + Send + 'static,
+    on_session_end: impl Fn() + Send + 'static,
+) {
     let callback: Callback = Box::new(callback);
+    let on_session_end: SessionEndCallback = Box::new(on_session_end);
     std::thread::Builder::new()
         .name("ec-system-watcher".into())
         .spawn(move || {
-            if let Err(e) = run(callback) {
-                eprintln!("system watcher stopped: {e}");
+            if let Err(e) = run(callback, on_session_end) {
+                log::warn!("system watcher stopped: {e}");
             }
         })
         .expect("failed to spawn system watcher thread");
 }
 
-fn run(callback: Callback) -> windows::core::Result<()> {
+fn run(callback: Callback, on_session_end: SessionEndCallback) -> windows::core::Result<()> {
     WATCHER.with(|w| {
         *w.borrow_mut() = Some(Watcher {
             callback,
+            on_session_end,
             own_pid: unsafe { GetCurrentProcessId() },
             session_locked: false,
             display_off: false,
         })
     });
 
-    // SAFETY: standard message-only window setup on this thread; every handle
-    // lives until the process exits together with the thread.
+    // SAFETY: hidden window setup on this thread; every handle lives until
+    // the process exits together with the thread. A hidden top-level window
+    // (not message-only) is needed to receive WM_QUERYENDSESSION/WM_ENDSESSION.
     unsafe {
         let instance = GetModuleHandleW(None)?;
         let class = w!("EclipseCustomSystemWatcher");
@@ -91,15 +101,15 @@ fn run(callback: Callback) -> windows::core::Result<()> {
         };
         RegisterClassW(&wc);
         let hwnd = CreateWindowExW(
-            WINDOW_EX_STYLE(0),
+            WS_EX_TOOLWINDOW,
             class,
             w!(""),
-            WINDOW_STYLE(0),
+            WS_POPUP,
             0,
             0,
             0,
             0,
-            Some(HWND_MESSAGE),
+            None,
             None,
             Some(instance.into()),
             None,
@@ -137,6 +147,16 @@ fn run(callback: Callback) -> windows::core::Result<()> {
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match msg {
         WM_TIMER => report(),
+        // Allow the session to end; WM_ENDSESSION follows.
+        WM_QUERYENDSESSION => return LRESULT(1),
+        WM_ENDSESSION if wparam.0 != 0 => {
+            WATCHER.with(|w| {
+                if let Some(watcher) = w.borrow().as_ref() {
+                    (watcher.on_session_end)();
+                }
+            });
+            return LRESULT(0);
+        }
         WM_WTSSESSION_CHANGE => {
             let locked = match wparam.0 as u32 {
                 WTS_SESSION_LOCK => Some(true),

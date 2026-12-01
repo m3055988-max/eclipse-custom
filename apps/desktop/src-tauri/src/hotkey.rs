@@ -31,7 +31,7 @@ pub fn apply<R: Runtime>(app: &AppHandle<R>, enabled: bool) {
         (true, false) => match shortcuts.register(shortcut) {
             Ok(()) => true,
             Err(e) => {
-                eprintln!("could not register Ctrl+Alt+E: {e}");
+                log::warn!("could not register Ctrl+Alt+E: {e}");
                 false
             }
         },

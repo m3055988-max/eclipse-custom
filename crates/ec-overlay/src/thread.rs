@@ -173,7 +173,7 @@ pub fn run(rx: Receiver<OverlayConfig>) {
                     gfx_software = Some(cfg.software_rendering);
                 }
                 Err(e) => {
-                    eprintln!("overlay: graphics init failed: {e}");
+                    log::warn!("overlay: graphics init failed: {e}");
                     std::thread::sleep(RETRY_DELAY);
                     continue;
                 }
@@ -191,7 +191,7 @@ pub fn run(rx: Receiver<OverlayConfig>) {
                 match Surface::new(g, &s.rect) {
                     Ok(surface) => s.surface = Some(surface),
                     Err(e) => {
-                        eprintln!("overlay: surface creation failed: {e}");
+                        log::warn!("overlay: surface creation failed: {e}");
                         failed = true;
                         break;
                     }
@@ -219,7 +219,7 @@ pub fn run(rx: Receiver<OverlayConfig>) {
             if let Some(surface) = &s.surface {
                 if let Err(e) = g.render(surface, field, s.trail.particles()) {
                     // Device lost or removed: rebuild everything next frame.
-                    eprintln!("overlay: render failed: {e}");
+                    log::warn!("overlay: render failed: {e}");
                     failed = true;
                     break;
                 }

@@ -166,7 +166,8 @@
       "fullscreen": "A fullscreen app is open",
       "fullscreenApp": "Fullscreen: {app}",
       "app": "An app from your exception list is active: {app}",
-      "batterySaver": "Energy saver is on"
+      "batterySaver": "Energy saver is on",
+      "safeMode": "Safe mode after crashes"
     }
   },
   "performance": {
@@ -207,6 +208,45 @@
     "saveFailed": "Couldn't save settings: {reason}",
     "autostartFailed": "Couldn't change autostart: {reason}",
     "cursorFailed": "Couldn't change cursors: {reason}",
-    "importFailed": "Couldn't import the set: {reason}"
+    "importFailed": "Couldn't import the set: {reason}",
+    "resetFailed": "Couldn't reset: {reason}",
+    "exportFailed": "Couldn't save diagnostics: {reason}"
+  },
+  "startup": {
+    "crashedTitle": "The last run ended unexpectedly",
+    "crashedBody": "Everything is running normally again. If this happens again, send the developers a diagnostics file.",
+    "safeTitle": "Safe mode",
+    "safeBody": "The app crashed twice in a row, so effects and the cursor trail are off for now. Your cursors and settings are untouched.",
+    "enableEffects": "Turn effects on",
+    "restoreCursors": "Restore Windows cursors",
+    "exportDiagnostics": "Export diagnostics",
+    "dismiss": "Got it"
+  },
+  "status": {
+    "load": "App load",
+    "loadValue": "CPU {cpu} · {memory} MB",
+    "measuring": "Measuring…",
+    "effectsTitle": "Seasonal effects",
+    "effectsOff": "Off",
+    "season": "Season: {season}",
+    "cursorsTitle": "Cursors",
+    "cursorsSystem": "Windows cursors",
+    "trail": "Trail: {trail}",
+    "open": "Open"
+  },
+  "maintenance": {
+    "title": "Maintenance",
+    "exportTitle": "Export diagnostics",
+    "exportHint": "Saves a file with your Windows version, settings, change journal, and log. Your user name in paths is replaced. Nothing is sent: you share the file yourself.",
+    "exportButton": "Save file…",
+    "exported": "Diagnostics file saved.",
+    "resetTitle": "Reset everything",
+    "resetHint": "Reverts Windows changes (cursors, pointer size, autostart) and resets app settings. Your language and imported cursor sets are kept.",
+    "resetButton": "Reset everything…",
+    "confirmTitle": "Reset everything?",
+    "confirmBody": "Cursors and pointer size go back to what they were before Eclipse Custom, autostart turns off, and effect, cursor, and performance settings return to defaults. This can't be undone.",
+    "confirm": "Reset",
+    "cancel": "Cancel",
+    "done": "Done: everything is back to how it was."
   }
 }
