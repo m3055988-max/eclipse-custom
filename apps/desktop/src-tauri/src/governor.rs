@@ -50,6 +50,11 @@ impl Governor {
     pub fn status(&self) -> Option<GovernorStatus> {
         self.lock().last.clone()
     }
+
+    /// A fullscreen window (game, video) is in the foreground right now.
+    pub fn fullscreen_in_front(&self) -> bool {
+        self.lock().signals.foreground_fullscreen
+    }
 }
 
 /// Called by the watcher thread with every snapshot.
@@ -94,6 +99,7 @@ pub fn recompute<R: Runtime>(app: &AppHandle<R>, resume_now: bool) {
     log::info!("effects: {:?}", status.run);
     let _ = app.emit(STATUS_EVENT, &status);
     crate::overlay::sync(app);
+    crate::discord::sync(app);
 }
 
 /// Toggles or sets the user's manual pause, persists it and updates tray + UI.

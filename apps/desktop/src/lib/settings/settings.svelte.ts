@@ -8,6 +8,10 @@ import {
   type AppInfo,
   type AppModule,
   type CursorSetInfo,
+  type DiscordSettings,
+  type DiscordStatus,
+  type FieldError,
+  type Preset,
   type PlatformInfo,
   type StartupInfo,
   type Usage,
@@ -53,6 +57,8 @@ class SettingsState {
         const status = await invoke<GovernorStatus | null>('get_governor_status');
         if (status) this.status = status;
         await this.loadStartup();
+        await listen<DiscordStatus>('discord-status', (e) => (this.discordStatus = e.payload));
+        await this.loadDiscordStatus();
       } catch (e) {
         this.error = String(e);
       }
@@ -201,6 +207,56 @@ class SettingsState {
     } catch {
       return null;
     }
+  }
+
+  discordStatus = $state<DiscordStatus>({ state: 'off' });
+
+  async loadDiscordStatus(): Promise<void> {
+    if (!isTauri()) return;
+    try {
+      this.discordStatus = await invoke<DiscordStatus>('get_discord_status');
+    } catch {
+      // Keeps the previous status.
+    }
+  }
+
+  async validatePreset(preset: Preset): Promise<FieldError[]> {
+    if (!isTauri()) return [];
+    return invoke<FieldError[]>('validate_preset', { preset });
+  }
+
+  /** The activity JSON a preset would send right now (for the live preview). */
+  async previewActivity(preset: Preset): Promise<Record<string, unknown> | null> {
+    if (!isTauri()) {
+      const fill = (s: string) =>
+        s
+          .replace('{season}', 'Зима')
+          .replace('{season_image}', 'season_winter')
+          .replace('{effects}', 'работают')
+          .replace('{cursors}', 'Снег');
+      return {
+        name: preset.gameName ? fill(preset.gameName) : undefined,
+        details: fill(preset.details),
+        state: fill(preset.state),
+        assets: {
+          large_image: fill(preset.largeImage),
+          large_text: preset.largeText,
+          small_image: fill(preset.smallImage),
+          small_text: preset.smallText,
+        },
+        buttons: preset.buttons,
+        timestamps: preset.timer.mode === 'none' ? undefined : { start: Date.now() / 1000 },
+      };
+    }
+    try {
+      return await invoke<Record<string, unknown>>('preview_activity', { preset });
+    } catch {
+      return null;
+    }
+  }
+
+  updateDiscord(patch: Partial<DiscordSettings>): Promise<void> {
+    return this.update({ discord: { ...this.value.discord, ...patch } });
   }
 
   async resetAll(): Promise<boolean> {

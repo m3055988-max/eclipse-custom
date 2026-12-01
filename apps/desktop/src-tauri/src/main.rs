@@ -4,6 +4,7 @@
 mod autostart;
 mod commands;
 mod cursors;
+mod discord;
 mod governor;
 mod hotkey;
 mod i18n;
@@ -102,9 +103,13 @@ fn main() {
             app.manage(AppState::new(store, settings, journal_store, journal));
             app.manage(governor::Governor::new());
             app.manage(overlay::OverlayService::spawn());
+            app.manage(discord::DiscordService::spawn(app.handle().clone()));
 
             tray::create(app.handle(), lang, paused)?;
             hotkey::apply(app.handle(), hotkey_enabled);
+            let discord_hotkey = app.state::<AppState>().snapshot().discord.hotkey_enabled;
+            hotkey::apply_discord(app.handle(), discord_hotkey);
+            discord::sync(app.handle());
 
             let handle = app.handle().clone();
             let end_handle = app.handle().clone();
@@ -138,6 +143,9 @@ fn main() {
             commands::leave_safe_mode,
             commands::release_module,
             commands::get_platform_info,
+            commands::get_discord_status,
+            commands::validate_preset,
+            commands::preview_activity,
             commands::reset_all,
             commands::export_diagnostics,
             commands::get_resource_usage,
@@ -147,6 +155,8 @@ fn main() {
 
     app.run(|app, event| {
         if let RunEvent::Exit = event {
+            // Clear the Discord status before leaving.
+            app.state::<discord::DiscordService>().shutdown();
             app.state::<session::Session>().clean_exit();
             log::info!("clean exit");
         }

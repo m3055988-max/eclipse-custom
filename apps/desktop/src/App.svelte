@@ -8,6 +8,7 @@
   import { settings } from './lib/settings/settings.svelte';
   import { shouldReduceMotion } from './lib/settings/types';
   import Cursors from './pages/Cursors.svelte';
+  import Discord from './pages/Discord.svelte';
   import Effects from './pages/Effects.svelte';
   import Home from './pages/Home.svelte';
   import ModulePlaceholder from './pages/ModulePlaceholder.svelte';
@@ -58,6 +59,8 @@
       <span class="visually-hidden">{t('app.name')}</span>
     {:else if page === 'home'}
       <Home onnavigate={navigate} />
+    {:else if page === 'discord'}
+      <Discord />
     {:else if page === 'cursors'}
       <Cursors />
     {:else if page === 'effects'}

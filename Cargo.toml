@@ -4,6 +4,7 @@ members = [
   "crates/ec-core",
   "crates/ec-win",
   "crates/ec-overlay",
+  "crates/ec-discord",
   "apps/desktop/src-tauri",
   "tools/cursor-gen",
 ]

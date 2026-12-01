@@ -6,6 +6,7 @@ pub mod governor;
 pub mod journal;
 pub mod particles;
 pub mod platform;
+pub mod presence;
 pub mod seasons;
 pub mod session;
 pub mod settings;

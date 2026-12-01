@@ -12,7 +12,8 @@
     "cursors": "Cursors",
     "music": "Music",
     "support": "Support",
-    "settings": "Settings"
+    "settings": "Settings",
+    "discord": "Discord"
   },
   "home": {
     "welcome": "Welcome to Eclipse Custom",
@@ -258,5 +259,141 @@
     "confirm": "Reset",
     "cancel": "Cancel",
     "done": "Done: everything is back to how it was."
+  },
+  "discord": {
+    "title": "Discord",
+    "subtitle": "The \"Playing…\" status on your Discord profile: your own texts, pictures, timer and buttons, with presets and a schedule.",
+    "privacy": "Works only through the official local Discord channel on this computer. No token or password is needed, and the app sends nothing to the internet.",
+    "status": {
+      "off": "Off",
+      "noAppId": "Application ID needed",
+      "idle": "Nothing to show",
+      "waitingForDiscord": "Waiting for Discord — open the Discord app",
+      "connected": "Connected",
+      "connectedAs": "Connected: {user}",
+      "error": "Discord rejected the request: {message}"
+    },
+    "general": {
+      "title": "Connection",
+      "enabled": "Show status in Discord",
+      "appId": "Application ID",
+      "appIdHint": "Empty uses the built-in Eclipse Custom ID. Use your own to show your own name instead of \"Eclipse Custom\".",
+      "appIdInvalid": "The ID is a 17–20 digit number from the Discord Developer Portal",
+      "noBuiltin": "The built-in ID isn't set yet; enter your own for now.",
+      "hideInGames": "Hide in games",
+      "hideInGamesHint": "While a fullscreen game is open, Discord shows the game itself.",
+      "idle": "When idle",
+      "idleMinutes": "after {n} min",
+      "idleOff": "don't change",
+      "idlePreset": "Show while idle",
+      "idleClear": "Hide the status",
+      "hotkey": "Ctrl+Alt+D hotkey",
+      "hotkeyHint": "Next preset from any app."
+    },
+    "presets": {
+      "title": "Presets",
+      "active": "Active",
+      "makeActive": "Make active",
+      "add": "New",
+      "duplicate": "Copy",
+      "delete": "Delete",
+      "save": "Save preset",
+      "saved": "Preset saved",
+      "copyName": "{name} (copy)",
+      "newName": "New preset",
+      "variables": "Variables in texts: {season}, {effects}, {cursors}; the picture {season_image} is the current season.",
+      "fields": {
+        "name": "Preset name",
+        "kind": "Type",
+        "details": "First line",
+        "state": "Second line",
+        "largeImage": "Large picture",
+        "largeText": "Large picture tooltip",
+        "smallImage": "Small picture",
+        "smallText": "Small picture tooltip",
+        "timer": "Timer",
+        "minutes": "minutes",
+        "party": "Party",
+        "partyOf": "of",
+        "buttons": "Buttons (up to 2)",
+        "buttonLabel": "Button text",
+        "buttonUrl": "Link https://…",
+        "addButton": "Add button",
+        "removeButton": "Remove button {n}",
+        "imageHint": "A link to any image (https://…png, jpg, gif), a Discord portal key or {season_image}."
+      },
+      "kinds": {
+        "playing": "Playing",
+        "listening": "Listening",
+        "watching": "Watching",
+        "competing": "Competing"
+      },
+      "timers": {
+        "none": "No timer",
+        "elapsed": "Elapsed time",
+        "countdown": "Countdown"
+      },
+      "problems": {
+        "tooShort": "At least 2 characters",
+        "tooLong": "Too long for Discord",
+        "required": "Fill this in",
+        "badUrl": "Needs a link starting with https://",
+        "tooMany": "2 buttons at most",
+        "partyInvalid": "Current can't exceed the maximum",
+        "badAppId": "An Application ID is 17–20 digits"
+      },
+      "game": {
+        "title": "Game",
+        "hint": "Only needed to upload images to the Discord portal and use them by key. Not required for the name or image links.",
+        "appId": "Game Application ID",
+        "appIdPlaceholder": "Empty — Eclipse Custom",
+        "gameName": "Game name",
+        "gameNameHint": "Shown after “Playing”. Any text, variables allowed. Empty — “Eclipse Custom”.",
+        "statusDisplay": "Show in the status line",
+        "steps": {
+          "0": "Open discord.com/developers/applications → New Application.",
+          "1": "Enter any name and press Create.",
+          "2": "Copy the Application ID and paste it into the field above.",
+          "3": "Rich Presence → Art Assets: upload images; put an image key into an image field."
+        },
+        "advanced": "Advanced: your own Discord application"
+      },
+      "statusDisplays": {
+        "name": "Game name",
+        "state": "Second line",
+        "details": "First line"
+      }
+    },
+    "preview": {
+      "title": "What friends will see",
+      "playing": "Playing",
+      "listening": "Listening to",
+      "watching": "Watching",
+      "competing": "Competing in",
+      "appName": "Eclipse Custom",
+      "elapsed": "{time} elapsed",
+      "left": "{time} left",
+      "party": "({cur} of {max})",
+      "empty": "The status will be hidden"
+    },
+    "schedule": {
+      "title": "Schedule",
+      "enabled": "Switch presets on a schedule",
+      "hint": "The first matching rule wins. A window across midnight (22:00–06:00) belongs to the day it starts.",
+      "add": "Add rule",
+      "remove": "Remove rule",
+      "from": "from",
+      "to": "to",
+      "days": {
+        "0": "Mo",
+        "1": "Tu",
+        "2": "We",
+        "3": "Th",
+        "4": "Fr",
+        "5": "Sa",
+        "6": "Su"
+      },
+      "empty": "No rules yet."
+    }
   }
 }
