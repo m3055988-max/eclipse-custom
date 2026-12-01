@@ -4,13 +4,16 @@ use std::collections::HashMap;
 use windows::core::{w, Interface, Result};
 use windows::Win32::Foundation::{HMODULE, HWND};
 use windows::Win32::Graphics::Direct2D::Common::{
-    D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT, D2D_RECT_F, D2D_SIZE_U,
+    D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_GRADIENT_STOP, D2D1_PIXEL_FORMAT, D2D_RECT_F,
+    D2D_SIZE_U,
 };
 use windows::Win32::Graphics::Direct2D::{
-    D2D1CreateFactory, ID2D1Bitmap1, ID2D1DeviceContext, ID2D1Factory1, ID2D1SolidColorBrush,
+    D2D1CreateFactory, ID2D1Bitmap1, ID2D1DeviceContext, ID2D1Factory1,
+    ID2D1GradientStopCollection, ID2D1RenderTarget, ID2D1SolidColorBrush,
     D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_OPTIONS_TARGET,
     D2D1_BITMAP_PROPERTIES1, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_DRAW_TEXT_OPTIONS_NONE,
-    D2D1_ELLIPSE, D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
+    D2D1_ELLIPSE, D2D1_EXTEND_MODE_CLAMP, D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_GAMMA_2_2,
+    D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES,
     D2D1_ROUNDED_RECT,
 };
 use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP};
@@ -254,7 +257,7 @@ impl Renderer {
     }
 
     pub fn draw(&mut self, frame: &Frame) -> Result<()> {
-        let plate_fill = self.brush(color(NAVY, 0.82))?;
+        let plate_fill = self.brush(color(NAVY, 0.74))?;
         let plate_line = self.brush(color(0xFFFFFF, 0.14))?;
         let dot = self.brush(color(CORONA, 0.95))?;
         let dim = self.brush(color(0xFFFFFF, 0.55))?;
@@ -271,9 +274,7 @@ impl Renderer {
                 radiusX: frame.radius,
                 radiusY: frame.radius,
             };
-            self.ctx.FillRoundedRectangle(&plate, &plate_fill);
-            self.ctx
-                .DrawRoundedRectangle(&plate, &plate_line, 1.0, None);
+            self.draw_glass_plate(&plate, frame.scale, &plate_fill)?;
 
             for icon in &frame.icons {
                 if let Some((time, date)) = &icon.clock {
@@ -356,6 +357,82 @@ impl Renderer {
             end?;
             self.swapchain.Present(1, DXGI_PRESENT(0)).ok()
         }
+    }
+
+    /// Liquid-glass plate: dark tint, top sheen, a specular rim bright at the
+    /// top-left and bottom-right, and a faint inner line.
+    fn draw_glass_plate(
+        &self,
+        plate: &D2D1_ROUNDED_RECT,
+        scale: f32,
+        tint: &ID2D1SolidColorBrush,
+    ) -> Result<()> {
+        let r = plate.rect;
+        let stops = |list: &[(f32, D2D1_COLOR_F)]| -> Result<ID2D1GradientStopCollection> {
+            let v: Vec<D2D1_GRADIENT_STOP> = list
+                .iter()
+                .map(|&(position, color)| D2D1_GRADIENT_STOP { position, color })
+                .collect();
+            let rt: ID2D1RenderTarget = self.ctx.cast()?;
+            // SAFETY: gradient resource on our context.
+            unsafe { rt.CreateGradientStopCollection(&v, D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP) }
+        };
+        let linear = |from: (f32, f32), to: (f32, f32), list: &[(f32, D2D1_COLOR_F)]| {
+            let props = D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES {
+                startPoint: Vector2 {
+                    X: from.0,
+                    Y: from.1,
+                },
+                endPoint: Vector2 { X: to.0, Y: to.1 },
+            };
+            let collection = stops(list)?;
+            // SAFETY: brush on our context.
+            unsafe {
+                self.ctx
+                    .CreateLinearGradientBrush(&props, None, &collection)
+            }
+        };
+        let sheen = linear(
+            (r.left, r.top),
+            (r.left, r.bottom),
+            &[
+                (0.0, color(0xFFFFFF, 0.13)),
+                (0.5, color(0xFFFFFF, 0.03)),
+                (1.0, color(0xFFFFFF, 0.06)),
+            ],
+        )?;
+        let rim = linear(
+            (r.left, r.top),
+            (r.right, r.bottom),
+            &[
+                (0.0, color(0xFFFFFF, 0.62)),
+                (0.25, color(0xFFFFFF, 0.14)),
+                (0.65, color(0xFFFFFF, 0.06)),
+                (1.0, color(0xFFFFFF, 0.38)),
+            ],
+        )?;
+        let inner = self.brush(color(0xFFFFFF, 0.05))?;
+        let inset = 1.5 * scale;
+        let inner_plate = D2D1_ROUNDED_RECT {
+            rect: D2D_RECT_F {
+                left: r.left + inset,
+                top: r.top + inset,
+                right: r.right - inset,
+                bottom: r.bottom - inset,
+            },
+            radiusX: (plate.radiusX - inset).max(0.0),
+            radiusY: (plate.radiusY - inset).max(0.0),
+        };
+        // SAFETY: drawing inside BeginDraw/EndDraw on this thread.
+        unsafe {
+            self.ctx.FillRoundedRectangle(plate, tint);
+            self.ctx.FillRoundedRectangle(plate, &sheen);
+            self.ctx
+                .DrawRoundedRectangle(plate, &rim, 1.2 * scale, None);
+            self.ctx
+                .DrawRoundedRectangle(&inner_plate, &inner, 1.0, None);
+        }
+        Ok(())
     }
 
     /// Time over date, centered in the icon square.
