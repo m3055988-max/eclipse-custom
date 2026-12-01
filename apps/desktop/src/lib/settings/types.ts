@@ -75,6 +75,9 @@ export interface DockSettings {
   showRunning: boolean;
   bounce: boolean;
   showStart: boolean;
+  showFolders: boolean;
+  showClock: boolean;
+  previews: boolean;
   pinned: DockItem[];
   pinsImported: boolean;
 }
@@ -328,6 +331,9 @@ export const DEFAULT_SETTINGS: Settings = {
     showRunning: true,
     bounce: true,
     showStart: true,
+    showFolders: true,
+    showClock: true,
+    previews: true,
     pinned: [],
     pinsImported: false,
   },

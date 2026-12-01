@@ -40,6 +40,8 @@ fn main() {
             close_window: "Закрыть окно".into(),
             close_all: "Закрыть все окна ({n})".into(),
             settings: "Настройки дока".into(),
+            downloads: "Загрузки".into(),
+            recycle_bin: "Корзина".into(),
         },
     });
     std::thread::sleep(std::time::Duration::from_secs(secs));

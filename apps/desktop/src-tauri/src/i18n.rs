@@ -24,6 +24,8 @@ pub enum Key {
     DockCloseWindow,
     DockCloseAll,
     DockSettings,
+    DockDownloads,
+    DockRecycleBin,
 }
 
 pub fn tr(lang: Language, key: Key) -> &'static str {
@@ -31,6 +33,10 @@ pub fn tr(lang: Language, key: Key) -> &'static str {
         (Language::Ru, Key::Open) => "Открыть Eclipse Custom",
         (Language::Ru, Key::DiscordMenu) => "Discord",
         (Language::Ru, Key::DockStart) => "Пуск",
+        (Language::Ru, Key::DockDownloads) => "Загрузки",
+        (Language::Ru, Key::DockRecycleBin) => "Корзина",
+        (Language::En, Key::DockDownloads) => "Downloads",
+        (Language::En, Key::DockRecycleBin) => "Recycle Bin",
         (Language::Ru, Key::DockOpenNew) => "Открыть новое окно",
         (Language::Ru, Key::DockPin) => "Закрепить в доке",
         (Language::Ru, Key::DockUnpin) => "Открепить от дока",

@@ -54,6 +54,8 @@ pub struct IconDraw<'a> {
     pub key: &'a str,
     pub rect: D2D_RECT_F,
     pub start: bool,
+    /// Time and date for the clock icon.
+    pub clock: Option<(String, String)>,
     /// 0 = not running, 1 = running, 2 = in front.
     pub indicator: u8,
     /// Indicator position (center).
@@ -274,7 +276,9 @@ impl Renderer {
                 .DrawRoundedRectangle(&plate, &plate_line, 1.0, None);
 
             for icon in &frame.icons {
-                if icon.start {
+                if let Some((time, date)) = &icon.clock {
+                    self.draw_clock(icon.rect, time, date)?;
+                } else if icon.start {
                     self.draw_logo(icon.rect)?;
                 } else if let Some(Some(bitmap)) = self.icons.get(icon.key) {
                     self.ctx.DrawBitmap(
@@ -352,6 +356,51 @@ impl Renderer {
             end?;
             self.swapchain.Present(1, DXGI_PRESENT(0)).ok()
         }
+    }
+
+    /// Time over date, centered in the icon square.
+    fn draw_clock(&self, r: D2D_RECT_F, time: &str, date: &str) -> Result<()> {
+        let size = r.right - r.left;
+        let white = self.brush(color(0xF2F3F5, 1.0))?;
+        let accent = self.brush(color(CORONA, 1.0))?;
+        let tile = D2D1_ROUNDED_RECT {
+            rect: r,
+            radiusX: size * 0.22,
+            radiusY: size * 0.22,
+        };
+        // SAFETY: drawing inside BeginDraw/EndDraw on this thread.
+        unsafe {
+            self.ctx
+                .FillRoundedRectangle(&tile, &self.brush(color(0x1A2036, 1.0))?);
+            for (text, em, top, brush) in [(time, 0.30, 0.18, &white), (date, 0.21, 0.56, &accent)]
+            {
+                let format = self.dwrite.CreateTextFormat(
+                    w!("Segoe UI Variable Display"),
+                    None,
+                    DWRITE_FONT_WEIGHT_SEMI_BOLD,
+                    DWRITE_FONT_STYLE_NORMAL,
+                    DWRITE_FONT_STRETCH_NORMAL,
+                    size * em,
+                    w!(""),
+                )?;
+                let wide: Vec<u16> = text.encode_utf16().collect();
+                let layout = self
+                    .dwrite
+                    .CreateTextLayout(&wide, &format, size * 2.0, size)?;
+                let mut m = DWRITE_TEXT_METRICS::default();
+                layout.GetMetrics(&mut m)?;
+                self.ctx.DrawTextLayout(
+                    Vector2 {
+                        X: r.left + (size - m.width) / 2.0,
+                        Y: r.top + size * top,
+                    },
+                    &layout,
+                    brush,
+                    D2D1_DRAW_TEXT_OPTIONS_NONE,
+                );
+            }
+        }
+        Ok(())
     }
 
     /// The Eclipse mark: a corona ring with the dark disc slightly offset.

@@ -423,6 +423,10 @@
     "unpin": "Unpin {name}",
     "up": "Up",
     "down": "Down",
-    "tips": "Click — open or minimize; middle click — new window; right click — menu."
+    "tips": "Click — open or minimize; middle click — new window; right click — menu.",
+    "showFolders": "Downloads and Recycle Bin",
+    "showClock": "Clock",
+    "previews": "Window previews on hover",
+    "dragTip": "Drag pinned icons to reorder; drag one far up to unpin it."
   }
 }

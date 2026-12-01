@@ -8,6 +8,7 @@
 
 #![cfg(windows)]
 
+mod preview;
 mod render;
 mod thread;
 mod window;
@@ -29,6 +30,8 @@ pub struct DockLabels {
     /// Contains `{n}`.
     pub close_all: String,
     pub settings: String,
+    pub downloads: String,
+    pub recycle_bin: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -46,6 +49,8 @@ pub enum DockEvent {
     /// Launch path of the pinned item to remove.
     Unpin(String),
     OpenSettings,
+    /// New order of the pinned items (launch paths) after a drag.
+    Reorder(Vec<String>),
     /// The taskbar's pins, copied the first time the dock is shown.
     ImportPins(Vec<DockItem>),
 }

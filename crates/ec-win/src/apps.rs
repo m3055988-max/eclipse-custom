@@ -474,6 +474,16 @@ pub fn activate_or_minimize(hwnd: isize) {
     }
 }
 
+/// A window's title bar text.
+pub fn window_title(hwnd: isize) -> String {
+    let mut buf = [0u16; 256];
+    // SAFETY: fills a fixed buffer; a stale handle gives 0.
+    let n = unsafe {
+        windows::Win32::UI::WindowsAndMessaging::GetWindowTextW(HWND(hwnd as *mut _), &mut buf)
+    };
+    String::from_utf16_lossy(&buf[..n.max(0) as usize])
+}
+
 /// Asks a window to close (it may show a "save changes?" prompt).
 pub fn close_window(hwnd: isize) {
     // SAFETY: posting a message to a possibly stale handle is harmless.

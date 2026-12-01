@@ -1,11 +1,12 @@
 //! The dock thread: state, scanning, input, animation and drawing.
 
+use crate::preview::Preview;
 use crate::render::{Frame, IconDraw, Renderer};
 use crate::window::{self, primary_monitor, DockWindow, Input, WM_APPBAR};
 use crate::{DockConfig, DockEvent, EventSink};
 use ec_core::dock::{
-    self, bounce, ease, hit, over_dock, place, slots, target_scales, DockItem, DockPosition,
-    Metrics, Placement, RunningApp, Slot, SlotKind, BOUNCE_SECONDS,
+    self, bounce, drop_index, ease, hit, over_dock, place, slots, target_scales, DockItem,
+    DockPosition, Metrics, Placement, RunningApp, Slot, SlotKind, SlotNames, BOUNCE_SECONDS,
 };
 use ec_win::apps::{self, Edge};
 use std::collections::HashMap;
@@ -118,6 +119,32 @@ struct State {
     dirty: bool,
     events: EventSink,
     import_sent: bool,
+    drag: Option<Drag>,
+    preview: Option<Preview>,
+    /// Slot under the pointer and since when (for opening previews).
+    hover: Option<(usize, Instant)>,
+    in_preview: bool,
+    /// When the pointer left both the dock and the preview.
+    left_at: Option<Instant>,
+    clock: (String, String),
+}
+
+struct Drag {
+    from: usize,
+    start: f32,
+    active: bool,
+}
+
+const PREVIEW_DELAY: Duration = Duration::from_millis(450);
+const PREVIEW_LINGER: Duration = Duration::from_millis(350);
+
+fn clock_text() -> (String, String) {
+    // SAFETY: plain struct.
+    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    (
+        format!("{:02}:{:02}", t.wHour, t.wMinute),
+        format!("{:02}.{:02}", t.wDay, t.wMonth),
+    )
 }
 
 pub fn run(rx: Receiver<DockConfig>, thread_id: Arc<AtomicU32>, events: EventSink) {
@@ -140,6 +167,12 @@ pub fn run(rx: Receiver<DockConfig>, thread_id: Arc<AtomicU32>, events: EventSin
         dirty: true,
         events,
         import_sent: false,
+        drag: None,
+        preview: None,
+        hover: None,
+        in_preview: false,
+        left_at: None,
+        clock: clock_text(),
     };
 
     loop {
@@ -353,8 +386,23 @@ impl State {
             }
         };
         let front = Some(front.0 as isize);
-        let start = self.cfg().labels.start.clone();
-        let new_slots = slots(&self.cfg().settings, &running, &start);
+        let l = &self.cfg().labels;
+        let names = SlotNames {
+            start: l.start.clone(),
+            downloads: l.downloads.clone(),
+            recycle_bin: l.recycle_bin.clone(),
+        };
+        let clock = clock_text();
+        if clock != self.clock {
+            self.clock = clock;
+            self.dirty = true;
+        }
+        if self.drag.as_ref().is_some_and(|d| d.active) {
+            // Keep the order being dragged until the drop.
+            self.running = running;
+            return;
+        }
+        let new_slots = slots(&self.cfg().settings, &running, &names);
         // A launched app showed a window: stop its bounce.
         self.bounces.retain(|key, (_, before)| {
             new_slots
@@ -383,7 +431,84 @@ impl State {
         let moving = ease(&mut self.scales, &target, FRAME.as_secs_f32());
         self.bounces
             .retain(|_, (t, _)| t.elapsed().as_secs_f32() < BOUNCE_SECONDS);
-        moving || !self.bounces.is_empty()
+        let waiting = self.previews();
+        moving || !self.bounces.is_empty() || waiting
+    }
+
+    /// Opens or closes window previews; true while a timer is pending.
+    fn previews(&mut self) -> bool {
+        if !self.cfg().settings.previews || self.drag.as_ref().is_some_and(|d| d.active) {
+            self.preview = None;
+            return false;
+        }
+        let hovered = self
+            .pointer
+            .and_then(|(a, c)| self.placement().and_then(|(m, p, _, _)| hit(&m, &p, a, c)));
+        match (hovered, self.hover) {
+            (Some(i), Some((j, _))) if i == j => {}
+            (Some(i), _) => self.hover = Some((i, Instant::now())),
+            (None, _) => self.hover = None,
+        }
+        // Close when the pointer is neither on the dock nor on the preview.
+        if self.pointer.is_none() && !self.in_preview {
+            let since = *self.left_at.get_or_insert_with(Instant::now);
+            if since.elapsed() >= PREVIEW_LINGER {
+                self.preview = None;
+                self.left_at = None;
+                return false;
+            }
+            return self.preview.is_some();
+        }
+        self.left_at = None;
+        let Some((i, since)) = self.hover else {
+            return false;
+        };
+        let Some(slot) = self.slots.get(i).cloned() else {
+            return false;
+        };
+        if self.preview.as_ref().is_some_and(|p| p.key == slot.key) {
+            return false;
+        }
+        if slot.windows.is_empty() {
+            if self.preview.is_some() && !self.in_preview {
+                self.preview = None;
+            }
+            return false;
+        }
+        if since.elapsed() < PREVIEW_DELAY && self.preview.is_none() {
+            return true;
+        }
+        self.open_preview(i, &slot);
+        false
+    }
+
+    fn open_preview(&mut self, i: usize, slot: &Slot) {
+        let Some((m, p, w, h)) = self.placement() else {
+            return;
+        };
+        let Some(sh) = self.shown.as_ref() else {
+            return;
+        };
+        let place = p.icons[i];
+        let reach = m.margin + m.pad + m.icon * m.max_scale.max(1.0) + 8.0 * sh.scale;
+        let (x, y) = self.to_window(place.center, reach, w, h);
+        let anchor = (sh.rect[0] + x as i32, sh.rect[1] + y as i32);
+        let scale = sh.scale;
+        let windows: Vec<(isize, String)> = slot
+            .windows
+            .iter()
+            .map(|&hwnd| (hwnd, apps::window_title(hwnd)))
+            .collect();
+        let pos = self.position();
+        self.preview = None;
+        self.preview = Preview::open(
+            &slot.key,
+            &windows,
+            anchor,
+            pos == DockPosition::Bottom,
+            pos == DockPosition::Left,
+            scale,
+        );
     }
 
     fn position(&self) -> DockPosition {
@@ -462,7 +587,9 @@ impl State {
                 .expect("renderer");
             self.slots
                 .iter()
-                .filter(|s| s.kind != SlotKind::Start && !r.has_icon(&s.key))
+                .filter(|s| {
+                    !matches!(s.kind, SlotKind::Start | SlotKind::Clock) && !r.has_icon(&s.key)
+                })
                 .map(|s| (s.key.clone(), s.path.clone()))
                 .collect()
         };
@@ -492,6 +619,7 @@ impl State {
                 key: &slot.key,
                 rect,
                 start: slot.kind == SlotKind::Start,
+                clock: (slot.kind == SlotKind::Clock).then(|| self.clock.clone()),
                 indicator: if in_front { 2 } else { u8::from(running) },
                 dot,
             });
@@ -570,6 +698,11 @@ impl State {
                 };
                 let (w, h) = sh.size();
                 let (a, c) = self.to_dock(x as f32, y as f32, w, h);
+                if self.drag_move(a) {
+                    self.pointer = Some((a, c));
+                    self.dirty = true;
+                    return;
+                }
                 let inside = self.placement().is_some_and(|(m, p, _, _)| {
                     over_dock(&m, &p, a, c) || hit(&m, &p, a, c).is_some()
                 });
@@ -580,9 +713,38 @@ impl State {
                 self.pointer = None;
                 self.dirty = true;
             }
+            Input::Down(x, y) => {
+                self.drag = self.slot_at(x, y).and_then(|i| {
+                    let pinned = self.slots.get(i)?.kind == SlotKind::Pinned;
+                    let (_, _, w, h) = self.placement()?;
+                    let (a, _) = self.to_dock(x as f32, y as f32, w, h);
+                    pinned.then_some(Drag {
+                        from: i,
+                        start: a,
+                        active: false,
+                    })
+                });
+            }
             Input::Left(x, y) => {
-                if let Some(i) = self.slot_at(x, y) {
+                if let Some(drag) = self.drag.take().filter(|d| d.active) {
+                    self.drop(drag, x, y);
+                } else if let Some(i) = self.slot_at(x, y) {
                     self.click(i);
+                }
+            }
+            Input::PreviewEnter => {
+                self.in_preview = true;
+            }
+            Input::PreviewLeave => {
+                self.in_preview = false;
+                self.dirty = true;
+            }
+            Input::PreviewClick(x, y) => {
+                if let Some(hwnd) = self.preview.as_ref().and_then(|p| p.hit(x, y)) {
+                    apps::activate_or_minimize(hwnd);
+                    self.preview = None;
+                    self.in_preview = false;
+                    self.last_scan = None;
                 }
             }
             Input::Middle(x, y) => {
@@ -612,6 +774,70 @@ impl State {
         }
     }
 
+    /// Moves a dragged pinned icon; true while a drag is active.
+    fn drag_move(&mut self, along: f32) -> bool {
+        let Some(scale) = self.shown.as_ref().map(|s| s.scale) else {
+            return false;
+        };
+        let Some(drag) = self.drag.as_mut() else {
+            return false;
+        };
+        if !drag.active && (along - drag.start).abs() > 8.0 * scale {
+            drag.active = true;
+            self.preview = None;
+        }
+        let Some(drag) = self.drag.as_ref() else {
+            return false;
+        };
+        if !drag.active {
+            return false;
+        }
+        let from = drag.from;
+        let Some((_, p, _, _)) = self.placement() else {
+            return true;
+        };
+        let pinned: Vec<usize> = (0..self.slots.len())
+            .filter(|&i| self.slots[i].kind == SlotKind::Pinned)
+            .collect();
+        if pinned.is_empty() {
+            return true;
+        }
+        let centers: Vec<f32> = pinned.iter().map(|&i| p.icons[i].center).collect();
+        let to = pinned[drop_index(&centers, along)];
+        if to != from {
+            let slot = self.slots.remove(from);
+            self.slots.insert(to, slot);
+            if let Some(d) = self.drag.as_mut() {
+                d.from = to;
+            }
+        }
+        true
+    }
+
+    fn drop(&mut self, drag: Drag, x: i32, y: i32) {
+        let Some((m, _, w, h)) = self.placement() else {
+            return;
+        };
+        let (_, cross) = self.to_dock(x as f32, y as f32, w, h);
+        let sink = self.events.clone();
+        if cross > m.window_thickness() + m.icon {
+            // Dragged well away from the dock: unpin.
+            if let Some(slot) = self.slots.get(drag.from) {
+                sink(DockEvent::Unpin(slot.path.clone()));
+            }
+        } else {
+            let order = self
+                .slots
+                .iter()
+                .filter(|s| s.kind == SlotKind::Pinned)
+                .map(|s| s.path.clone())
+                .collect();
+            sink(DockEvent::Reorder(order));
+        }
+        self.last_scan = None;
+        self.dirty = true;
+    }
+
     fn launch(&mut self, slot: &Slot) {
         if apps::launch(&slot.path) {
             if self.cfg().settings.bounce {
@@ -629,6 +855,12 @@ impl State {
         };
         match slot.kind {
             SlotKind::Start => apps::open_start_menu(),
+            SlotKind::Clock => {
+                apps::launch("ms-actioncenter:");
+            }
+            SlotKind::Folder => {
+                apps::launch(&slot.path);
+            }
             _ if slot.windows.is_empty() => self.launch(&slot),
             _ => {
                 // Several windows: bring the next one forward each click.
@@ -654,7 +886,10 @@ impl State {
         let labels = self.cfg().labels.clone();
         let slot = self.slots.get(i).cloned();
         let mut items: Vec<(u32, String, bool)> = Vec::new();
-        if let Some(slot) = slot.as_ref().filter(|s| s.kind != SlotKind::Start) {
+        if let Some(slot) = slot
+            .as_ref()
+            .filter(|s| matches!(s.kind, SlotKind::Pinned | SlotKind::Running))
+        {
             items.push((OPEN, labels.open_new.clone(), true));
             if slot.kind == SlotKind::Pinned {
                 items.push((UNPIN, labels.unpin.clone(), true));
