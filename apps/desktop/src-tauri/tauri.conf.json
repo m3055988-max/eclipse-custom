@@ -18,10 +18,12 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "publisher": "Eclipse Custom",
     "copyright": "GPL-3.0-or-later",
-    "shortDescription": "Eclipse Custom",
+    "shortDescription": "Lightweight Windows 11 desktop customization",
     "resources": {
       "../../../content/cursors/": "cursors/"
     },
@@ -34,9 +36,17 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser",
-        "languages": ["Russian", "English"],
-        "displayLanguageSelector": false
+        "languages": [
+          "Russian",
+          "English"
+        ],
+        "displayLanguageSelector": false,
+        "installerHooks": "./installer-hooks.nsh",
+        "installerIcon": "icons/icon.ico"
       }
-    }
+    },
+    "homepage": "https://github.com/m3055988-max/eclipse-custom",
+    "license": "GPL-3.0-or-later",
+    "licenseFile": "../../../LICENSE"
   }
 }

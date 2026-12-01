@@ -14,7 +14,7 @@
 cd apps/desktop
 npm install
 npm run tauri dev      # запуск в режиме разработки
-npm run tauri build    # установщик NSIS в target/release/bundle/nsis
+npm run tauri build    # установщик NSIS в target/release/bundle/nsis (удаление откатывает все изменения системы)
 ```
 
 Проверки: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `npm run check`, `npm run lint`, `npm test`.

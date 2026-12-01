@@ -148,3 +148,28 @@ impl UsageMeter {
         }
     }
 }
+
+/// `eclipse-custom.exe --uninstall`, run by the uninstaller: gives back every
+/// system change the journal knows about, so removing the app leaves Windows
+/// the way it was. Effects are never started in this mode.
+pub fn uninstall_cleanup<R: Runtime>(app: &AppHandle<R>) {
+    log::info!("uninstall cleanup requested");
+    if crate::autostart::is_enabled(app) {
+        match crate::autostart::disable(app) {
+            Ok(()) => log::info!("uninstall: autostart removed"),
+            Err(e) => log::warn!("uninstall: autostart not removed: {e}"),
+        }
+    }
+    crate::dock::shutdown(app);
+    crate::glass::shutdown(app);
+    if let Some(discord) = app.try_state::<crate::discord::DiscordService>() {
+        discord.shutdown();
+    }
+    if app.state::<AppState>().journal().has_area(Area::Cursors) {
+        match cursors::restore(app) {
+            Ok(_) => log::info!("uninstall: cursors restored"),
+            Err(e) => log::warn!("uninstall: cursors not restored: {e}"),
+        }
+    }
+    log::info!("uninstall cleanup done");
+}
