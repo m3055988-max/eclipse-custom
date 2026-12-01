@@ -47,6 +47,11 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(hotkey::plugin())
         .setup(|app| {
+            // `--quit` reaching setup means no other instance was running
+            // (otherwise single-instance forwarded it and exited): nothing to do.
+            if std::env::args().any(|a| a == QUIT_ARG) {
+                std::process::exit(0);
+            }
             let data_dir = app.path().data_dir()?.join("EclipseCustom");
             let local_dir = app.path().local_data_dir()?.join("EclipseCustom");
             logger::init(&local_dir.join("logs"));
@@ -57,6 +62,12 @@ fn main() {
             let outcome = store.load()?;
             if let Some(backup) = &outcome.corrupt_backup {
                 log::warn!("settings file was corrupt, moved to {}", backup.display());
+            }
+            if let Some(from) = outcome.migrated_from {
+                log::info!("settings migrated from schema v{from}");
+            }
+            if outcome.newer_schema {
+                log::warn!("settings were written by a newer version; unknown fields are kept");
             }
             if !outcome.reset_fields.is_empty() {
                 log::warn!(
@@ -125,6 +136,8 @@ fn main() {
             commands::import_cursor_set,
             commands::get_startup_info,
             commands::leave_safe_mode,
+            commands::release_module,
+            commands::get_platform_info,
             commands::reset_all,
             commands::export_diagnostics,
             commands::get_resource_usage,

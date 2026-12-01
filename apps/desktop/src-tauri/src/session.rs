@@ -1,8 +1,9 @@
-//! Launch tracking, crash detection and safe mode (ADR-0043).
+//! Launch tracking, crash detection, module quarantine and safe mode
+//! (ADR-0043, ADR-0052).
 
-use ec_core::session::{SessionLog, SessionStore, StartupVerdict};
+use ec_core::session::{Module, SessionLog, SessionStore, StartupVerdict};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub struct Session {
@@ -38,18 +39,34 @@ impl Session {
                 }
             );
         }
+        for module in &verdict.newly_quarantined {
+            log::warn!("module {module:?} was active in repeated crashes: quarantined");
+        }
+        let safe_mode = AtomicBool::new(verdict.safe_mode);
         Self {
             store,
             log: Mutex::new(log),
             verdict,
-            safe_mode: AtomicBool::new(verdict.safe_mode),
+            safe_mode,
         }
     }
 
+    fn log(&self) -> MutexGuard<'_, SessionLog> {
+        self.log.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn save(&self, log: &SessionLog) {
+        if let Err(e) = self.store.save(log) {
+            log::warn!("could not save session log: {e}");
+        }
+    }
+
+    /// The startup verdict with the current safe-mode and quarantine state.
     pub fn verdict(&self) -> StartupVerdict {
         StartupVerdict {
             safe_mode: self.safe_mode(),
-            ..self.verdict
+            quarantined: self.log().quarantined.iter().copied().collect(),
+            ..self.verdict.clone()
         }
     }
 
@@ -62,21 +79,39 @@ impl Session {
         log::info!("safe mode turned off by the user");
     }
 
+    pub fn is_quarantined(&self, module: Module) -> bool {
+        self.log().is_quarantined(module)
+    }
+
+    /// Persists whether a module runs, so a crash can be attributed to it.
+    pub fn set_module_active(&self, module: Module, active: bool) {
+        let mut log = self.log();
+        if log.set_active(module, active) {
+            self.save(&log);
+        }
+    }
+
+    /// The user turned a quarantined module back on.
+    pub fn release(&self, module: Module) {
+        let mut log = self.log();
+        if log.release(module) {
+            log::info!("module {module:?} released from quarantine by the user");
+            self.save(&log);
+        }
+    }
+
     /// Records a clean end (quit, sign-out, shutdown). Idempotent.
     pub fn clean_exit(&self) {
-        let mut log = self.log.lock().unwrap_or_else(|e| e.into_inner());
+        let mut log = self.log();
         if !log.running {
             return;
         }
         log.clean_exit(now());
-        if let Err(e) = self.store.save(&log) {
-            log::warn!("could not save session log: {e}");
-        }
+        self.save(&log);
     }
 
     /// Launch history as JSON for diagnostics.
     pub fn history_json(&self) -> String {
-        let log = self.log.lock().unwrap_or_else(|e| e.into_inner());
-        serde_json::to_string_pretty(&*log).unwrap_or_default()
+        serde_json::to_string_pretty(&*self.log()).unwrap_or_default()
     }
 }

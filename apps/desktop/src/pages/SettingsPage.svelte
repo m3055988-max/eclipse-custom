@@ -10,13 +10,19 @@
   import { t } from '../lib/i18n/i18n.svelte';
   import type { Locale } from '../lib/i18n/translate';
   import { settings } from '../lib/settings/settings.svelte';
-  import type { ReducedMotion } from '../lib/settings/types';
+  import type { PlatformInfo, ReducedMotion } from '../lib/settings/types';
+  import { onMount } from 'svelte';
 
   // Language names are always shown in their own language.
   const languages: { value: Locale; label: string }[] = [
     { value: 'ru', label: 'Русский' },
     { value: 'en', label: 'English' },
   ];
+  let platform = $state<PlatformInfo | null>(null);
+  onMount(async () => {
+    platform = await settings.platformInfo();
+  });
+
   let confirming = $state(false);
   let notice = $state<string | null>(null);
 
@@ -219,6 +225,10 @@
     <dl>
       <dt>{t('settings.version')}</dt>
       <dd>{settings.info.version}</dd>
+      {#if platform}
+        <dt>{t('settings.windows')}</dt>
+        <dd>{platform.version}</dd>
+      {/if}
       {#if settings.info.dataDir}
         <dt>{t('settings.dataDir')}</dt>
         <dd class="path">{settings.info.dataDir}</dd>

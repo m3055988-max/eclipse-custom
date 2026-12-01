@@ -2,9 +2,16 @@
 //!
 //! A "running" flag is persisted at start and cleared on a clean exit (quit,
 //! sign-out, shutdown). Finding it still set on the next start means the
-//! previous run ended unexpectedly. Two such runs in a row start in safe mode.
+//! previous run ended unexpectedly.
+//!
+//! Modules that run risky code (overlay now; dock, glass and Discord later)
+//! report when they are active. A module that was active during two crashes
+//! in a row is quarantined: it stays off across restarts until the user turns
+//! it back on. When no module was active, two crashes start in safe mode
+//! (everything paused for this run only).
 
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -24,34 +31,67 @@ pub struct SessionRecord {
     pub clean: Option<bool>,
 }
 
+/// Parts of the app that can be quarantined after crashes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Module {
+    /// Seasonal effects and cursor trail renderer.
+    Overlay,
+    Dock,
+    Glass,
+    Discord,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct SessionLog {
     pub running: bool,
     pub consecutive_crashes: u32,
     pub history: Vec<SessionRecord>,
+    /// Modules running right now (persisted on every change).
+    pub active_modules: BTreeSet<Module>,
+    /// Consecutive crashes each module was active in.
+    pub module_crashes: BTreeMap<Module, u32>,
+    /// Modules kept off until the user re-enables them.
+    pub quarantined: BTreeSet<Module>,
 }
 
 /// What the app should know about the previous run when it starts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StartupVerdict {
     pub crashed_last_time: bool,
     pub consecutive_crashes: u32,
     pub safe_mode: bool,
+    /// Modules quarantined by this start.
+    pub newly_quarantined: Vec<Module>,
+    /// All quarantined modules (including earlier ones).
+    pub quarantined: Vec<Module>,
 }
 
 impl SessionLog {
     /// Registers a new launch and judges the previous one.
     pub fn start(&mut self, now: u64) -> StartupVerdict {
         let crashed = self.running;
+        let mut newly_quarantined = Vec::new();
+        let suspects = std::mem::take(&mut self.active_modules);
         if crashed {
             self.consecutive_crashes += 1;
             if let Some(last) = self.history.last_mut() {
                 last.clean = Some(false);
             }
+            for module in &suspects {
+                let count = self.module_crashes.entry(*module).or_default();
+                *count += 1;
+                if *count >= SAFE_MODE_AFTER && self.quarantined.insert(*module) {
+                    newly_quarantined.push(*module);
+                }
+            }
+            // A module that was not active in this crash is no longer a suspect.
+            self.module_crashes.retain(|m, _| suspects.contains(m));
         } else {
             self.consecutive_crashes = 0;
+            self.module_crashes.clear();
         }
         self.running = true;
         self.history.push(SessionRecord {
@@ -63,17 +103,45 @@ impl SessionLog {
             let excess = self.history.len() - HISTORY_LEN;
             self.history.drain(..excess);
         }
+        // Safe mode only when the crashes cannot be pinned on a module.
+        let safe_mode = self.consecutive_crashes >= SAFE_MODE_AFTER
+            && suspects.is_empty()
+            && newly_quarantined.is_empty();
         StartupVerdict {
             crashed_last_time: crashed,
             consecutive_crashes: self.consecutive_crashes,
-            safe_mode: self.consecutive_crashes >= SAFE_MODE_AFTER,
+            safe_mode,
+            newly_quarantined,
+            quarantined: self.quarantined.iter().copied().collect(),
         }
+    }
+
+    /// Records whether a module is running. Returns true when it changed
+    /// (the caller then persists the log).
+    pub fn set_active(&mut self, module: Module, active: bool) -> bool {
+        if active {
+            self.active_modules.insert(module)
+        } else {
+            self.active_modules.remove(&module)
+        }
+    }
+
+    pub fn is_quarantined(&self, module: Module) -> bool {
+        self.quarantined.contains(&module)
+    }
+
+    /// The user turned the module back on.
+    pub fn release(&mut self, module: Module) -> bool {
+        self.module_crashes.remove(&module);
+        self.quarantined.remove(&module)
     }
 
     /// Marks the current run as ended cleanly.
     pub fn clean_exit(&mut self, now: u64) {
         self.running = false;
         self.consecutive_crashes = 0;
+        self.active_modules.clear();
+        self.module_crashes.clear();
         if let Some(last) = self.history.last_mut() {
             last.ended = Some(now);
             last.clean = Some(true);
@@ -162,6 +230,69 @@ mod tests {
         let v = log.start(4);
         assert_eq!(v.consecutive_crashes, 0);
         assert!(!v.safe_mode);
+    }
+
+    #[test]
+    fn module_active_in_two_crashes_is_quarantined_instead_of_safe_mode() {
+        let mut log = SessionLog::default();
+        log.start(1);
+        assert!(log.set_active(Module::Overlay, true));
+        assert!(!log.set_active(Module::Overlay, true), "no change");
+        let v = log.start(2); // crash 1 with the overlay on
+        assert!(v.newly_quarantined.is_empty());
+        log.set_active(Module::Overlay, true);
+        let v = log.start(3); // crash 2 with the overlay on
+        assert_eq!(v.newly_quarantined, vec![Module::Overlay]);
+        assert_eq!(v.quarantined, vec![Module::Overlay]);
+        assert!(!v.safe_mode, "the culprit is known: no global safe mode");
+        assert!(log.is_quarantined(Module::Overlay));
+    }
+
+    #[test]
+    fn quarantine_survives_clean_restarts_until_released() {
+        let mut log = SessionLog::default();
+        for t in 0..3 {
+            log.start(t);
+            log.set_active(Module::Dock, true);
+        }
+        log.start(10);
+        log.clean_exit(11);
+        let v = log.start(12);
+        assert_eq!(v.quarantined, vec![Module::Dock]);
+        assert!(log.release(Module::Dock));
+        assert!(!log.is_quarantined(Module::Dock));
+    }
+
+    #[test]
+    fn module_not_active_in_the_second_crash_is_cleared() {
+        let mut log = SessionLog::default();
+        log.start(1);
+        log.set_active(Module::Glass, true);
+        log.start(2); // crash with glass on
+        let v = log.start(3); // crash with nothing active
+        assert!(v.newly_quarantined.is_empty());
+        assert!(v.safe_mode, "two crashes without a suspect");
+        assert!(log.module_crashes.is_empty());
+    }
+
+    #[test]
+    fn active_modules_reset_at_start_and_clean_exit() {
+        let mut log = SessionLog::default();
+        log.start(1);
+        log.set_active(Module::Discord, true);
+        log.clean_exit(2);
+        assert!(log.active_modules.is_empty());
+        log.start(3);
+        assert!(log.active_modules.is_empty());
+    }
+
+    #[test]
+    fn module_names_are_stable_in_json() {
+        let mut log = SessionLog::default();
+        log.start(1);
+        log.set_active(Module::Overlay, true);
+        let json = serde_json::to_string(&log).unwrap();
+        assert!(json.contains(r#""activeModules":["overlay"]"#), "{json}");
     }
 
     #[test]

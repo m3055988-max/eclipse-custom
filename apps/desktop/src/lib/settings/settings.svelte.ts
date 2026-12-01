@@ -6,7 +6,9 @@ import {
   LOAD_LEVEL_INFO,
   PREVIEW_CURSOR_SETS,
   type AppInfo,
+  type AppModule,
   type CursorSetInfo,
+  type PlatformInfo,
   type StartupInfo,
   type Usage,
   type GovernorStatus,
@@ -32,7 +34,13 @@ class SettingsState {
   value = $state<Settings>({ ...DEFAULT_SETTINGS });
   info = $state<AppInfo>({ version: '0.1.0', dataDir: '' });
   status = $state<GovernorStatus>(previewStatus(DEFAULT_SETTINGS));
-  startup = $state<StartupInfo>({ crashedLastTime: false, consecutiveCrashes: 0, safeMode: false });
+  startup = $state<StartupInfo>({
+    crashedLastTime: false,
+    consecutiveCrashes: 0,
+    safeMode: false,
+    newlyQuarantined: [],
+    quarantined: [],
+  });
   loaded = $state(false);
   error = $state<string | null>(null);
 
@@ -172,6 +180,27 @@ class SettingsState {
     const status = await invoke<GovernorStatus | null>('leave_safe_mode');
     if (status) this.status = status;
     this.startup = { ...this.startup, safeMode: false };
+  }
+
+  /** Turns a quarantined module back on. */
+  async releaseModule(module: AppModule): Promise<void> {
+    if (!isTauri()) {
+      this.startup = {
+        ...this.startup,
+        quarantined: this.startup.quarantined.filter((m) => m !== module),
+      };
+      return;
+    }
+    this.startup = await invoke<StartupInfo>('release_module', { module });
+  }
+
+  async platformInfo(): Promise<PlatformInfo | null> {
+    if (!isTauri()) return null;
+    try {
+      return await invoke<PlatformInfo>('get_platform_info');
+    } catch {
+      return null;
+    }
   }
 
   async resetAll(): Promise<boolean> {

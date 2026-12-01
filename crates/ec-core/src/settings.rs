@@ -95,6 +95,11 @@ pub struct Settings {
     /// Switch the cursor set when the season changes.
     pub seasonal_cursors: bool,
     pub season_cursor_sets: SeasonCursorSets,
+
+    /// Fields this version doesn't know (written by a newer version). Kept
+    /// and written back unchanged so a downgrade never loses settings.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
 }
 
 /// Cursor trail styles.
@@ -188,6 +193,7 @@ impl Default for Settings {
             cursor_trail: TrailStyle::None,
             seasonal_cursors: false,
             season_cursor_sets: SeasonCursorSets::default(),
+            extra: Map::new(),
         }
     }
 }
@@ -266,6 +272,10 @@ pub enum SettingsError {
 #[derive(Debug)]
 pub struct LoadOutcome {
     pub settings: Settings,
+    /// Schema version found in the file when it was older and got migrated.
+    pub migrated_from: Option<u32>,
+    /// The file was written by a newer app version (kept as is, not downgraded).
+    pub newer_schema: bool,
     /// Set when the file was unreadable JSON and was moved to this path.
     pub corrupt_backup: Option<PathBuf>,
     /// Top-level keys whose values were invalid and were reset to defaults.
@@ -295,6 +305,8 @@ impl SettingsStore {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 return Ok(LoadOutcome {
                     settings: Settings::default(),
+                    migrated_from: None,
+                    newer_schema: false,
                     corrupt_backup: None,
                     reset_fields: Vec::new(),
                 })
@@ -307,10 +319,12 @@ impl SettingsStore {
         let json = text.strip_prefix('\u{feff}').unwrap_or(&text);
         match serde_json::from_str::<Value>(json) {
             Ok(Value::Object(mut obj)) => {
-                migrate(&mut obj);
+                let step = migrate(&mut obj, MIGRATIONS, SCHEMA_VERSION);
                 let (settings, reset_fields) = merge_with_defaults(obj);
                 Ok(LoadOutcome {
                     settings,
+                    migrated_from: (step.from < step.to).then_some(step.from),
+                    newer_schema: step.from > SCHEMA_VERSION,
                     corrupt_backup: None,
                     reset_fields,
                 })
@@ -326,6 +340,8 @@ impl SettingsStore {
                 fs::rename(&self.path, &backup)?;
                 Ok(LoadOutcome {
                     settings: Settings::default(),
+                    migrated_from: None,
+                    newer_schema: false,
                     corrupt_backup: Some(backup),
                     reset_fields: Vec::new(),
                 })
@@ -349,17 +365,42 @@ impl SettingsStore {
     }
 }
 
-/// Upgrades an older settings object in place to [`SCHEMA_VERSION`].
-fn migrate(obj: &mut Map<String, Value>) {
-    let version = obj
+/// One schema step: transforms a version `to - 1` object into version `to`.
+pub type Migration = fn(&mut Map<String, Value>);
+
+/// Ordered migration steps as `(target version, step)`. Add one entry with
+/// every schema change and bump [`SCHEMA_VERSION`]; never edit old entries.
+/// Version 1 is the initial schema (files without a version are treated as 1).
+pub const MIGRATIONS: &[(u32, Migration)] = &[];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MigrationStep {
+    pub from: u32,
+    pub to: u32,
+}
+
+/// Upgrades `obj` in place up to `target`, applying each pending step once,
+/// in order. Files from a newer version are left untouched (no downgrade).
+pub fn migrate(
+    obj: &mut Map<String, Value>,
+    steps: &[(u32, Migration)],
+    target: u32,
+) -> MigrationStep {
+    let from = obj
         .get("schemaVersion")
         .and_then(Value::as_u64)
-        .unwrap_or(0);
-    // v0 -> v1: initial schema, no structural changes. Future steps go here:
-    // if version < 2 { ... }
-    if version < u64::from(SCHEMA_VERSION) {
-        obj.insert("schemaVersion".into(), SCHEMA_VERSION.into());
+        .map(|v| v.max(1) as u32)
+        .unwrap_or(1);
+    if from >= target {
+        return MigrationStep { from, to: from };
     }
+    for &(to, step) in steps {
+        if to > from && to <= target {
+            step(obj);
+        }
+    }
+    obj.insert("schemaVersion".into(), target.into());
+    MigrationStep { from, to: target }
 }
 
 /// Applies each field of `file` over the defaults, skipping fields whose value
@@ -374,6 +415,8 @@ fn merge_with_defaults(file: Map<String, Value>) -> (Settings, Vec<String>) {
 
     for (key, value) in file {
         if !known.contains(&key) {
+            // Unknown here: collected into `extra` and written back as is.
+            base.insert(key, value);
             continue;
         }
         let mut candidate = base.clone();
@@ -490,12 +533,13 @@ mod tests {
     }
 
     #[test]
-    fn unknown_fields_are_ignored() {
+    fn unknown_fields_are_kept_not_reset() {
         let (_dir, store) = store();
         fs::write(store.path(), r#"{"language":"en","someFutureFlag":42}"#).unwrap();
         let out = store.load().unwrap();
         assert_eq!(out.settings.language, Language::En);
         assert!(out.reset_fields.is_empty());
+        assert_eq!(out.settings.extra["someFutureFlag"], 42);
     }
 
     #[test]
@@ -599,6 +643,99 @@ mod tests {
         s.sanitize();
         assert_eq!(s.never_pause_apps, vec!["chrome.exe", "vlc.exe"]);
         assert_eq!(s.always_pause_apps, vec!["obs64.exe"]);
+    }
+
+    fn add_field(obj: &mut Map<String, Value>) {
+        obj.insert("addedInV2".into(), true.into());
+    }
+
+    fn rename_field(obj: &mut Map<String, Value>) {
+        if let Some(v) = obj.remove("addedInV2") {
+            obj.insert("renamedInV3".into(), v);
+        }
+    }
+
+    const TEST_STEPS: &[(u32, Migration)] = &[(2, add_field), (3, rename_field)];
+
+    fn obj(json: &str) -> Map<String, Value> {
+        match serde_json::from_str(json).unwrap() {
+            Value::Object(o) => o,
+            _ => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn migrations_apply_in_order_from_any_version() {
+        let mut v1 = obj(r#"{"schemaVersion":1}"#);
+        assert_eq!(
+            migrate(&mut v1, TEST_STEPS, 3),
+            MigrationStep { from: 1, to: 3 }
+        );
+        assert_eq!(v1["renamedInV3"], Value::Bool(true));
+        assert!(!v1.contains_key("addedInV2"));
+        assert_eq!(v1["schemaVersion"], 3);
+
+        let mut v2 = obj(r#"{"schemaVersion":2,"addedInV2":false}"#);
+        migrate(&mut v2, TEST_STEPS, 3);
+        assert_eq!(
+            v2["renamedInV3"],
+            Value::Bool(false),
+            "v2 step is not re-applied"
+        );
+    }
+
+    #[test]
+    fn missing_version_counts_as_v1_and_current_is_untouched() {
+        let mut none = obj(r#"{"language":"en"}"#);
+        assert_eq!(
+            migrate(&mut none, TEST_STEPS, 2),
+            MigrationStep { from: 1, to: 2 }
+        );
+        assert_eq!(none["addedInV2"], Value::Bool(true));
+
+        let mut current = obj(r#"{"schemaVersion":3}"#);
+        assert_eq!(
+            migrate(&mut current, TEST_STEPS, 3),
+            MigrationStep { from: 3, to: 3 }
+        );
+        assert_eq!(current.len(), 1);
+    }
+
+    #[test]
+    fn newer_file_is_not_downgraded_and_unknown_fields_survive_a_save() {
+        let (_dir, store) = store();
+        fs::write(
+            store.path(),
+            r#"{"schemaVersion":99,"language":"en","futureModule":{"enabled":true}}"#,
+        )
+        .unwrap();
+        let out = store.load().unwrap();
+        assert!(out.newer_schema);
+        assert_eq!(out.migrated_from, None);
+        assert_eq!(out.settings.schema_version, 99);
+        assert_eq!(out.settings.language, Language::En);
+        assert_eq!(
+            out.settings.extra["futureModule"]["enabled"],
+            Value::Bool(true)
+        );
+
+        store.save(&out.settings).unwrap();
+        let text = fs::read_to_string(store.path()).unwrap();
+        assert!(
+            text.contains("\"futureModule\""),
+            "unknown fields are written back"
+        );
+        assert!(text.contains("\"schemaVersion\": 99"));
+    }
+
+    #[test]
+    fn registry_steps_are_ordered_and_reach_current_version() {
+        let mut last = 1;
+        for &(to, _) in MIGRATIONS {
+            assert_eq!(to, last + 1, "steps must be consecutive");
+            last = to;
+        }
+        assert_eq!(last, SCHEMA_VERSION, "the last step targets SCHEMA_VERSION");
     }
 
     #[test]

@@ -119,6 +119,15 @@ describe('cursors', () => {
   });
 });
 
+describe('modules', () => {
+  it('every quarantinable module has a name in both languages', () => {
+    for (const m of ['overlay', 'dock', 'glass', 'discord']) {
+      expect(lookup(dictionaries.ru, `startup.modules.${m}`), m).toBeTypeOf('string');
+      expect(lookup(dictionaries.en, `startup.modules.${m}`), m).toBeTypeOf('string');
+    }
+  });
+});
+
 describe('formatCpu', () => {
   it('formats per locale with one decimal', () => {
     expect(formatCpu(0.22, 'en')).toBe('0.2%');

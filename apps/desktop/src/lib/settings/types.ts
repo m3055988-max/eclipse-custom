@@ -97,10 +97,21 @@ export function resolveSeason(choice: SeasonChoice, month: number): Season {
 }
 
 /** Mirrors `ec_core::session::StartupVerdict`. */
+export type AppModule = 'overlay' | 'dock' | 'glass' | 'discord';
+
 export interface StartupInfo {
   crashedLastTime: boolean;
   consecutiveCrashes: number;
   safeMode: boolean;
+  newlyQuarantined: AppModule[];
+  quarantined: AppModule[];
+}
+
+/** Mirrors `commands::PlatformInfo`. */
+export interface PlatformInfo {
+  build: number;
+  version: string;
+  features: { feature: string; support: { status: 'supported' | 'unverified' | 'tooOld' } }[];
 }
 
 /** Mirrors `maintenance::Usage`: the app's own process tree. */
