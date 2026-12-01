@@ -151,6 +151,10 @@ pub fn restore_taskbar<R: Runtime>(app: &AppHandle<R>) {
     if !journal.has_area(Area::Taskbar) {
         return;
     }
+    // Also after a crash while the taskbar was fully hidden.
+    if ec_win::apps::set_taskbars_visible(true) {
+        log::info!("dock: system taskbar shown");
+    }
     for entry in journal.area(Area::Taskbar) {
         if let Some(RegValue::Dword { data }) = entry.original {
             ec_win::apps::set_taskbar_autohide(data != 0);

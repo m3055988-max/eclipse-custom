@@ -21,8 +21,8 @@ use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
 use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, GetAncestor, GetCursorPos, GetForegroundWindow, MsgWaitForMultipleObjects,
-    PeekMessageW, TranslateMessage, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND,
-    GA_ROOTOWNER, MSG, PM_REMOVE, QS_ALLINPUT, WINEVENT_OUTOFCONTEXT,
+    PeekMessageW, TranslateMessage, EVENT_OBJECT_SHOW, EVENT_SYSTEM_FOREGROUND,
+    EVENT_SYSTEM_MINIMIZEEND, GA_ROOTOWNER, MSG, PM_REMOVE, QS_ALLINPUT, WINEVENT_OUTOFCONTEXT,
 };
 
 const SCAN_EVERY: Duration = Duration::from_millis(1000);
@@ -30,6 +30,81 @@ const FRAME: Duration = Duration::from_millis(16);
 
 thread_local! {
     static RESCAN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Explorer shows a taskbar again (Win key, settings change…): hide it at once.
+unsafe extern "system" fn on_taskbar_show(
+    _: HWINEVENTHOOK,
+    _: u32,
+    hwnd: HWND,
+    id_object: i32,
+    _: i32,
+    _: u32,
+    _: u32,
+) {
+    // OBJID_WINDOW = 0: the window itself.
+    if id_object == 0 && apps::is_taskbar(hwnd.0 as isize) {
+        apps::set_taskbars_visible(false);
+    }
+}
+
+/// Keeps the system taskbar hidden while the dock is on screen.
+struct TaskbarHider {
+    pid: u32,
+    hook: Option<HWINEVENTHOOK>,
+}
+
+impl TaskbarHider {
+    fn start() -> Self {
+        let mut h = Self { pid: 0, hook: None };
+        h.check();
+        h
+    }
+
+    /// Hides the taskbars and (re)hooks Explorer if it restarted.
+    fn check(&mut self) {
+        let pid = apps::taskbar_process();
+        if pid != self.pid {
+            self.unhook();
+            self.pid = pid;
+            if pid != 0 {
+                // SAFETY: out-of-context hook on Explorer, delivered to this thread.
+                let h = unsafe {
+                    SetWinEventHook(
+                        EVENT_OBJECT_SHOW,
+                        EVENT_OBJECT_SHOW,
+                        None,
+                        Some(on_taskbar_show),
+                        pid,
+                        0,
+                        WINEVENT_OUTOFCONTEXT,
+                    )
+                };
+                self.hook = (!h.is_invalid()).then_some(h);
+            }
+        }
+        if apps::set_taskbars_visible(false) {
+            log::info!("dock: system taskbar hidden");
+        }
+    }
+
+    fn unhook(&mut self) {
+        if let Some(h) = self.hook.take() {
+            // SAFETY: our own hook.
+            unsafe {
+                let _ = UnhookWinEvent(h);
+            }
+        }
+    }
+}
+
+impl Drop for TaskbarHider {
+    fn drop(&mut self) {
+        self.unhook();
+        if apps::set_taskbars_visible(true) {
+            log::info!("dock: system taskbar shown");
+        }
+    }
 }
 
 unsafe extern "system" fn on_win_event(
@@ -62,6 +137,11 @@ fn wait(timeout: Duration) {
     }
 }
 
+/// Full hide only together with auto-hide (which frees the screen area).
+fn full_hide(s: &ec_core::dock::DockSettings) -> bool {
+    s.autohide_taskbar && s.hide_taskbar
+}
+
 fn edge(p: DockPosition) -> Edge {
     match p {
         DockPosition::Bottom => Edge::Bottom,
@@ -79,6 +159,9 @@ struct Shown {
     scale: f32,
     appbar: bool,
     hook: Option<HWINEVENTHOOK>,
+    /// Dropped before the AppBar is removed (field order), so the taskbar
+    /// comes back first.
+    hider: Option<TaskbarHider>,
 }
 
 impl Shown {
@@ -92,6 +175,7 @@ impl Shown {
 
 impl Drop for Shown {
     fn drop(&mut self) {
+        self.hider = None;
         if self.appbar {
             apps::appbar_remove(self.window.raw());
         }
@@ -181,6 +265,10 @@ pub fn run(rx: Receiver<DockConfig>, thread_id: Arc<AtomicU32>, events: EventSin
             match rx.try_recv() {
                 Ok(c) => {
                     if s.config.as_ref().map(|o| &o.settings) != Some(&c.settings) {
+                        let old = s.config.as_ref().map(|o| full_hide(&o.settings));
+                        if old.is_some_and(|o| o != full_hide(&c.settings)) {
+                            s.shown = None; // recreated with or without the hider
+                        }
                         s.dirty = true;
                         if let Some(sh) = s.shown.as_mut() {
                             sh.renderer = None; // sizes may have changed
@@ -326,6 +414,7 @@ impl State {
             scale,
             appbar,
             hook: (!hook.is_invalid()).then_some(hook),
+            hider: full_hide(&self.cfg().settings).then(TaskbarHider::start),
         });
         self.dirty = true;
         self.update_visibility();
@@ -374,6 +463,13 @@ impl State {
     }
 
     fn scan(&mut self) {
+        if let Some(sh) = self.shown.as_mut() {
+            // Other topmost windows may have covered the dock.
+            sh.window.raise();
+            if let Some(h) = sh.hider.as_mut() {
+                h.check();
+            }
+        }
         let running = apps::running_apps(&mut self.names);
         // SAFETY: plain query.
         let front = unsafe {

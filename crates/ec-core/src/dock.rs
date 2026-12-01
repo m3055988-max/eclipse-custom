@@ -77,6 +77,9 @@ pub struct DockSettings {
     pub autohide_taskbar: bool,
     /// Maximized windows stop at the dock (AppBar).
     pub reserve_space: bool,
+    /// Hide the system taskbar completely while the dock is shown (on top of
+    /// auto-hide, so it no longer slides up over the dock).
+    pub hide_taskbar: bool,
     /// Running apps that are not pinned get their own icons.
     pub show_running: bool,
     pub bounce: bool,
@@ -101,7 +104,9 @@ impl Default for DockSettings {
             icon_size: 48,
             magnification: 160,
             autohide_taskbar: true,
-            reserve_space: true,
+            // Floats over apps; reserving the edge leaves a wallpaper band.
+            reserve_space: false,
+            hide_taskbar: true,
             show_running: true,
             bounce: true,
             show_start: true,
@@ -502,7 +507,7 @@ mod tests {
         let d = DockSettings::default();
         assert!(!d.enabled);
         assert_eq!(d.position, DockPosition::Bottom);
-        assert!(d.autohide_taskbar && d.reserve_space);
+        assert!(d.autohide_taskbar && !d.reserve_space && d.hide_taskbar);
     }
 
     #[test]

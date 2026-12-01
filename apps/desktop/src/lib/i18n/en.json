@@ -415,7 +415,7 @@
     "autohide": "Auto-hide the taskbar",
     "autohideHint": "Same switch as in Windows Settings. Restored when the dock is turned off, on exit and on “Reset everything”.",
     "reserve": "Do not cover maximized windows",
-    "reserveHint": "Maximized windows end above the dock.",
+    "reserveHint": "Maximized windows end above the dock. Off by default: the dock floats over windows.",
     "showRunning": "Show running apps",
     "bounce": "Bounce on launch",
     "showStart": "Start button in the dock",
@@ -428,7 +428,9 @@
     "showFolders": "Downloads and Recycle Bin",
     "showClock": "Clock",
     "previews": "Window previews on hover",
-    "dragTip": "Drag pinned icons to reorder; drag one far up to unpin it."
+    "dragTip": "Drag pinned icons to reorder; drag one far up to unpin it.",
+    "hideTaskbar": "Remove the taskbar completely",
+    "hideTaskbarHint": "The usual taskbar no longer slides up on hover — only the dock is on screen. Works together with auto-hide. The taskbar comes back when the dock is turned off, on quit, “Reset everything”, uninstall and an Explorer restart."
   },
   "glass": {
     "title": "Glass",

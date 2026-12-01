@@ -69,6 +69,13 @@
         onchange={(v) => settings.updateDock({ autohideTaskbar: v })}
       />
     </SettingRow>
+    <SettingRow id="dock-hide" title={t('dock.hideTaskbar')} hint={t('dock.hideTaskbarHint')}>
+      <Toggle
+        labelledby="dock-hide"
+        checked={d.hideTaskbar}
+        onchange={(v) => settings.updateDock({ hideTaskbar: v })}
+      />
+    </SettingRow>
     <SettingRow id="dock-reserve" title={t('dock.reserve')} hint={t('dock.reserveHint')}>
       <Toggle
         labelledby="dock-reserve"
