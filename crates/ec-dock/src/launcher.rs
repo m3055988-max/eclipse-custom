@@ -448,6 +448,10 @@ pub struct Launcher {
     hover: Option<Hit>,
     pointer: Option<(f32, f32)>,
     dirty: bool,
+    /// Placed at exactly the final rect after the opening animation.
+    settled: bool,
+    /// Caret blink phase last drawn.
+    blink_phase: u128,
 }
 
 impl Launcher {
@@ -594,6 +598,8 @@ impl Launcher {
             hover: None,
             pointer: None,
             dirty: true,
+            settled: false,
+            blink_phase: 0,
         };
         me.place(0.0);
         // SAFETY: our own window.
@@ -645,7 +651,8 @@ impl Launcher {
         let (fw, fh) = (self.to[2] - self.to[0], self.to[3] - self.to[1]);
         let (sx, sy) = (w / fw, h / fh);
         // Corner radius follows the panel; small while it is still an icon.
-        let radius = (RADIUS * self.s * sx.min(sy)).max(w.min(h) * 0.22);
+        // Rounded like an app icon while small, the panel radius once grown.
+        let radius = (w.min(h) * 0.24).min(RADIUS * self.s);
         // SAFETY: our own window, visual and device.
         unsafe {
             let _ = SetWindowPos(
@@ -902,8 +909,14 @@ impl Launcher {
         let animating = self.animating();
         if animating {
             self.place(p);
+        } else if !self.settled && self.closing.is_none() {
+            self.settled = true;
+            self.place(1.0);
+            self.dirty = true;
         }
-        let blink = self.closing.is_none() && !animating;
+        let phase = self.opened.elapsed().as_millis() / 530;
+        let blink = self.closing.is_none() && !animating && phase != self.blink_phase;
+        self.blink_phase = phase;
         if self.dirty || animating || blink {
             self.dirty = false;
             if let Err(e) = self.draw(catalog, p) {

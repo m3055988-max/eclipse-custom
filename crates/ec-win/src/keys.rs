@@ -1,7 +1,8 @@
 //! A low-level keyboard hook that turns a lone press of the Win key into a
 //! callback instead of the system Start menu. Win+<key> shortcuts (Win+E,
-//! Win+D, Win+L…) are untouched. The hook lives on its own thread that does
-//! nothing but pump messages, so typing never waits on other work.
+//! Win+D, Win+Shift+S…) keep working: Win is replayed together with the key.
+//! The hook lives on its own thread that only pumps messages, so typing
+//! never waits on other work.
 
 use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -12,33 +13,35 @@ use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
-    VIRTUAL_KEY, VK_LWIN, VK_RWIN,
+    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
+    KEYEVENTF_EXTENDEDKEY, VIRTUAL_KEY, VK_LWIN, VK_RWIN,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, DispatchMessageW, GetMessageW, PostThreadMessageW, SetWindowsHookExW,
-    TranslateMessage, UnhookWindowsHookEx, HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_INJECTED, MSG,
-    WH_KEYBOARD_LL, WM_KEYDOWN, WM_QUIT, WM_SYSKEYDOWN,
+    TranslateMessage, UnhookWindowsHookEx, HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_EXTENDED,
+    LLKHF_INJECTED, MSG, WH_KEYBOARD_LL, WM_KEYDOWN, WM_QUIT, WM_SYSKEYDOWN,
 };
 
-/// An unassigned virtual key: pressing it while Win is held makes Windows see
-/// a "Win+key" combination, so it does not open its own Start menu.
-const MASK_KEY: u16 = 0xE8;
-
-type Callback = Box<dyn Fn() + Send>;
-
 thread_local! {
+    /// Win is physically held (and was swallowed so far).
     static WIN_DOWN: Cell<bool> = const { Cell::new(false) };
-    static OTHER: Cell<bool> = const { Cell::new(false) };
+    /// Which Win key (left or right) is held.
+    static WIN_VK: Cell<u16> = const { Cell::new(0) };
+    /// Another key came while Win was held: Win was replayed to Windows and
+    /// everything passes through until Win is released.
+    static REPLAYED: Cell<bool> = const { Cell::new(false) };
     static CALLBACK: RefCell<Option<Callback>> = const { RefCell::new(None) };
 }
 
-fn key(vk: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {
+type Callback = Box<dyn Fn() + Send>;
+
+fn key(vk: u16, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {
     INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
                 wVk: VIRTUAL_KEY(vk),
+                wScan: scan,
                 dwFlags: flags,
                 ..Default::default()
             },
@@ -46,42 +49,55 @@ fn key(vk: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {
     }
 }
 
+/// Windows never sees a lone Win press: Win down is held back. If another key
+/// follows while Win is held, Win and that key are replayed (injected) so the
+/// shortcut works; if Win is released alone, the press becomes our callback.
 unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code == HC_ACTION as i32 {
         // SAFETY: for WH_KEYBOARD_LL, lparam points to a KBDLLHOOKSTRUCT.
         let k = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
-        // Our own (and any other) injected keys pass through untouched.
+        // Injected keys (ours included) pass through untouched.
         if k.flags.0 & LLKHF_INJECTED.0 == 0 {
             let msg = wparam.0 as u32;
             let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
             let vk = k.vkCode as u16;
-            if vk == VK_LWIN.0 || vk == VK_RWIN.0 {
-                if down {
-                    if !WIN_DOWN.with(|w| w.replace(true)) {
-                        OTHER.with(|o| o.set(false));
-                    }
-                } else {
-                    let lone = WIN_DOWN.with(|w| w.replace(false)) && !OTHER.with(|o| o.get());
-                    if lone {
-                        // Swallow this release and replay it after a mask key,
-                        // so Windows sees "Win+mask" instead of a lone Win.
-                        let inputs = [
-                            key(MASK_KEY, KEYBD_EVENT_FLAGS(0)),
-                            key(MASK_KEY, KEYEVENTF_KEYUP),
-                            key(vk, KEYEVENTF_KEYUP),
-                        ];
-                        // SAFETY: sized array of keyboard inputs.
-                        unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
-                        CALLBACK.with(|c| {
-                            if let Some(f) = c.borrow().as_ref() {
-                                f();
-                            }
-                        });
-                        return LRESULT(1);
-                    }
+            let is_win = vk == VK_LWIN.0 || vk == VK_RWIN.0;
+            let held = WIN_DOWN.with(|w| w.get());
+            let replayed = REPLAYED.with(|r| r.get());
+            if is_win && down {
+                if !held {
+                    WIN_DOWN.with(|w| w.set(true));
+                    WIN_VK.with(|w| w.set(vk));
+                    REPLAYED.with(|r| r.set(false));
+                    return LRESULT(1);
                 }
-            } else if down && WIN_DOWN.with(|w| w.get()) {
-                OTHER.with(|o| o.set(true));
+                if !replayed {
+                    return LRESULT(1); // auto-repeat of a held-back Win
+                }
+            } else if is_win {
+                WIN_DOWN.with(|w| w.set(false));
+                if !replayed {
+                    CALLBACK.with(|c| {
+                        if let Some(f) = c.borrow().as_ref() {
+                            f();
+                        }
+                    });
+                    return LRESULT(1);
+                }
+            } else if down && held && !replayed {
+                REPLAYED.with(|r| r.set(true));
+                let mut flags = KEYBD_EVENT_FLAGS(0);
+                if k.flags.0 & LLKHF_EXTENDED.0 != 0 {
+                    flags |= KEYEVENTF_EXTENDEDKEY;
+                }
+                let win = WIN_VK.with(|w| w.get());
+                let inputs = [
+                    key(win, 0, KEYEVENTF_EXTENDEDKEY),
+                    key(vk, k.scanCode as u16, flags),
+                ];
+                // SAFETY: sized array of keyboard inputs.
+                unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
+                return LRESULT(1);
             }
         }
     }
